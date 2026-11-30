@@ -1,0 +1,5 @@
+- Load current upbdb ratios by sample, batch, fraction or idtims link using bounded bulk reads.
+- Resolve tracer type from the confirmed database solution; fill missing masses in Tracer or with headless --fraction-inputs defaults/overrides.
+- Preview full-precision dates, parent differences and input sources; publish drafts or make current with conflict checks.
+- Verify spike source hashes and resume publication from an offline outbox.
+- Reuse unchanged current/latest dates and report “nothing changed”; preserve notebook APIs and numerical formulas.

@@ -4,6 +4,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 from functools import lru_cache
+from contextlib import contextmanager
+from contextvars import ContextVar
 import os
 
 import pandas as pd
@@ -11,6 +13,7 @@ import pandas as pd
 from . import _spike_registry_check as checker
 
 BUNDLED_OVERLAY = Path(__file__).with_suffix('')
+_DOCUMENT_REGISTRY = ContextVar('idtims_document_registry', default=None)
 LEGACY_COLUMNS = ('Pb205', 'U235', '202Pb/205Pb', '206Pb/205Pb', '207Pb/205Pb',
                   '204Pb/205Pb', '208Pb/205Pb', '207Pb/206Pb', '204Pb/206Pb',
                   '238U/235U', '233U/235U', '238U/233U', '235U/205Pb')
@@ -237,8 +240,25 @@ def _cached_registry(public, fingerprint):
 
 
 def get_registry():
+    selected = _DOCUMENT_REGISTRY.get()
+    if selected is not None:
+        return selected
     public = find_public_registry()
     return _cached_registry(public, _fingerprint(public))
+
+
+@contextmanager
+def using_registry(registry):
+    """Scope an explicit document calibration to this thread/task only.
+
+    Default notebook reads keep their existing discovery and legacy behavior.
+    Workers enter their own scope; no process-global registry is replaced.
+    """
+    token = _DOCUMENT_REGISTRY.set(registry)
+    try:
+        yield
+    finally:
+        _DOCUMENT_REGISTRY.reset(token)
 
 
 def known_spike_names():

@@ -32,7 +32,7 @@ BUNDLE_ID = "org.idtims-upbrpy.reduction"
 """macOS bundle identifier (placeholder)."""
 
 URL_SCHEME = "idtims"
-"""Future deep-link scheme (placeholder; not registered by any build yet)."""
+"""Deep-link scheme for fraction, sample and chemistry-batch reduction."""
 
 PROJECT_EXTENSION = ".idtr"
 """Project file extension."""

@@ -1,4 +1,4 @@
-"""Recoverable whole-document sidecars; no results and no Qt dependencies."""
+"""Recoverable whole-document sidecars; fresh reductions and no Qt dependency."""
 import hashlib
 import os
 from pathlib import Path

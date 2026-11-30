@@ -1,7 +1,8 @@
-"""Replayable, Qt-free project documents. Results are never serialized.
+"""Replayable, Qt-free project documents. New reductions are recomputed.
 
 The embedded CSV is the fractions/1 contract at round-trip precision. Source
-hashes describe the original imports, not subsequent edits of that CSV.
+hashes describe the original imports, not subsequent edits of that CSV. Exact
+database parent revisions are retained as provenance for publication previews.
 """
 from __future__ import annotations
 
@@ -100,7 +101,7 @@ def scientific_state(session):
     buffer = io.StringIO()
     if session.table is not None:
         write_fractions(session.table, buffer)
-    return {
+    state = {
         "fractions_csv": buffer.getvalue(),
         "no_oxide_confirmed": sorted(session.table.no_oxide_confirmed) if session.table else [],
         "settings": session.settings.to_dict(),
@@ -112,6 +113,9 @@ def scientific_state(session):
                    "th_corrected": session.review_th_ratios},
         "origin": database_origin(session),
     }
+    if session.database_reduction is not None:
+        state["database_reduction"] = session.database_reduction
+    return state
 
 
 def scientific_fingerprint(value):
@@ -120,6 +124,8 @@ def scientific_fingerprint(value):
                              "covariance_mode", "include", "review")}
     if isinstance(value, dict):
         state["origin"] = value.get("origin")
+        if value.get("database_reduction") is not None:
+            state["database_reduction"] = value["database_reduction"]
     return hashlib.sha256(json.dumps(state, sort_keys=True, ensure_ascii=False,
                                     allow_nan=False, separators=(",", ":")).encode()).hexdigest()
 
@@ -142,6 +148,9 @@ def validate(data):
     if not isinstance(data.get("settings"), dict):
         raise ValueError("Project reduction settings are missing or invalid.")
     ReductionSettings.from_dict(data["settings"])
+    if data.get("database_reduction") is not None:
+        from idtims_app.database import validate_provenance
+        validate_provenance(data["database_reduction"])
     if data.get("covariance_mode") not in ("strict", "diagnostic"):
         raise ValueError("Project covariance mode must be strict or diagnostic.")
     for key in ("include", "no_oxide_confirmed"):
@@ -225,8 +234,12 @@ def restore(data):
 
     validate(data)
     session = Session()
+    session.database_reduction = data.get("database_reduction")
     if data["fractions_csv"]:
         session.table = read_fractions(io.StringIO(data["fractions_csv"]))
+        if session.database_reduction is not None:
+            from idtims_app.database import document_registry
+            session.table.database_registry = document_registry(session.database_reduction["pins"])
         session._ensure_columns()
         ids = set(session.table.fraction_ids)
         for key in ("include", "no_oxide_confirmed"):

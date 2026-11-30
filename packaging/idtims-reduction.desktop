@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=ID-TIMS Reduction
+Exec=idtims-app %U
+Terminal=false
+MimeType=x-scheme-handler/idtims;
+Categories=Education;Science;

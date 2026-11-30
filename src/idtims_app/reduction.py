@@ -21,9 +21,10 @@ import re
 import warnings
 from dataclasses import dataclass, field
 
-from IDTIMS_UPbRPy import UPbR
+from IDTIMS_UPbRPy import UPbR, constants, utils
 from IDTIMS_UPbRPy.fractions import BLOCKING
 from IDTIMS_UPbRPy.quality import DataQualityError
+from IDTIMS_UPbRPy.spike_registry import using_registry
 
 REDUCED, DIAGNOSTIC, NOT_REDUCED = "reduced", "diagnostic", "not_reduced"
 
@@ -76,6 +77,8 @@ class ReductionRun:
     revision: int
     settings: dict
     th_kind: str | None = None
+    constants_used: dict = field(default_factory=dict)
+    inputs_used: dict = field(default_factory=dict)
 
     @property
     def grains(self):
@@ -134,6 +137,9 @@ class ReductionJob:
     revision: int
     settings: dict
     th_kind: str | None
+    registry: object = None
+    constants_used: dict = field(default_factory=dict)
+    inputs_used: dict = field(default_factory=dict)
 
     def run(self, progress=None):
         """Reduce each fraction in its own `load_grains` call; returns a ReductionRun."""
@@ -145,8 +151,10 @@ class ReductionJob:
                 progress(f"{fid} ({index + 1} of {len(ids)})")
             row = self.data.iloc[[index]].reset_index(drop=True)
             quality = self.quality.get(fid, [])
+            key = row.iloc[0].get("Spike Solution")
+            registry = self.registry if isinstance(key, str) and key else None
             try:
-                with warnings.catch_warnings():
+                with using_registry(registry), warnings.catch_warnings():
                     warnings.simplefilter("ignore", RuntimeWarning)
                     grain = UPbR.load_grains(row, *self.args, **self.columns,
                                              covariance_overrides=self.overrides.get(fid) or None,
@@ -171,7 +179,8 @@ class ReductionJob:
             else:
                 results.append(FractionResult(fid, NOT_REDUCED, self.excluded.get(fid, ""),
                                               quality=self.quality.get(fid, [])))
-        return ReductionRun(results, strict, self.revision, self.settings, self.th_kind)
+        return ReductionRun(results, strict, self.revision, self.settings, self.th_kind,
+                            self.constants_used, self.inputs_used)
 
 
 def exclusion_reason(table, fid):
@@ -202,4 +211,14 @@ def prepare(table, settings, strict, quality=None, revision=0):
     return ReductionJob(order=order, data=data.copy(deep=True), columns=dict(columns),
                         overrides=overrides, args=copy.deepcopy(args), kwargs=dict(kwargs),
                         excluded=excluded, quality=dict(quality or {}), revision=revision,
-                        settings=settings.to_dict(), th_kind=settings.th_correction.kind)
+                        settings=settings.to_dict(), th_kind=settings.th_correction.kind,
+                        registry=copy.deepcopy(table.database_registry),
+                        constants_used=physical_constants(),
+                        inputs_used={str(row["Fraction ID"]): row for row in table.frame.to_dict("records")})
+
+
+def physical_constants():
+    """Snapshot constants and imported bindings without changing any values."""
+    names = {k for k, v in vars(constants).items() if isinstance(v, (int, float))}
+    return {"constants": {k: getattr(constants, k) for k in sorted(names)},
+            "utility_bindings": {k: getattr(utils, k) for k in sorted(names) if hasattr(utils, k)}}

@@ -30,6 +30,11 @@ The header’s circular-arrows button checks for updates; the version chip opens
 update details. See [release and update builds](docs/releases.md) for signed
 archives, release notes and publishing steps.
 
+For current upbdb ratio loading, database-spike confirmation, date revision
+preview/publication, offline outbox and the Qt-free headless command, see
+[Database reduction](docs/database-reduction.md). The desktop entry is
+**File → Database…**; existing file-based notebook APIs keep working unchanged.
+
 ## Derivation website
 
 Open [docs/index.html](docs/index.html) in a browser, or serve it locally:

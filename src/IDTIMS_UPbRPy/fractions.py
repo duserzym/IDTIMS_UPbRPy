@@ -354,6 +354,7 @@ class FractionTable:
     database_spikes_enabled: bool = False
     database_spike_version: str | None = None
     database_spike_confirmations: dict = field(default_factory=dict)
+    database_registry: object = None
 
     def enable_database_spikes(self, version=None):
         """App opt-in: preselect exact local keys and require individual confirmation."""
@@ -368,7 +369,7 @@ class FractionTable:
             if _empty(key) or not key or not _empty(row.get("Spike")):
                 continue
             try:
-                selected = get_registry().by_key(key)
+                selected = (self.database_registry or get_registry()).by_key(key)
             except (ValueError, OSError, KeyError, TypeError):
                 continue
             self._set(fid, "Spike", selected.spike_id)
@@ -393,7 +394,7 @@ class FractionTable:
             return []
         columns = ("Spike Solution", "Spike", "Spike Version UID")
         try:
-            registry = get_registry()
+            registry = self.database_registry or get_registry()
             selected = registry.by_key(key)
         except (ValueError, OSError, KeyError, TypeError):
             message = f"Database spike {key} is not in this app's spike registry; choose a tracer."
@@ -574,10 +575,11 @@ class FractionTable:
             out.append(FractionIssue(fid, "invalid_value",
                        f"{fid}: Collector must be F (Faraday) or D (Daly) "
                        f"(got {row['Collector']!r}).", ("Collector",)))
-        if has("Spike") and row["Spike"] not in known_spike_names():
+        known = known_spike_names() | (self.database_registry.names if self.database_registry else set())
+        if has("Spike") and row["Spike"] not in known:
             out.append(FractionIssue(fid, "invalid_value",
                        f"{fid}: unknown tracer {row['Spike']!r}; known tracers are "
-                       + ", ".join(sorted(known_spike_names())) + ".", ("Spike",)))
+                       + ", ".join(sorted(known)) + ".", ("Spike",)))
         _, unsupported = self._correlations(fid)
         out.extend(FractionIssue(fid, "unsupported_correlation", message, (column,))
                    for column, message in unsupported)

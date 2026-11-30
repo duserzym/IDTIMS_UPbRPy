@@ -438,7 +438,7 @@ class TracerPage(QtWidgets.QWidget):
             self.confirm_database_button.setEnabled(any(i.kind == "unconfirmed_database_spike" for i in issues))
             from IDTIMS_UPbRPy.spike_registry import get_registry
             try:
-                selected = get_registry().by_key(proposed)
+                selected = (self.session.table.database_registry or get_registry()).by_key(proposed)
             except (ValueError, OSError, KeyError, TypeError):
                 table.setColumnCount(0)
                 self.tracer_source.setText(message)

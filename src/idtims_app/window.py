@@ -330,6 +330,8 @@ class MainWindow(QtWidgets.QMainWindow):
             action.setShortcut(shortcut)
             action.triggered.connect(handler)
         file_menu.addSeparator()
+        action = file_menu.addAction("Database…")
+        action.triggered.connect(lambda: self.open_database())
         action = file_menu.addAction("Load Settings…")
         action.setToolTip("Read reduction settings (JSON) for steps 2 to 5")
         action.triggered.connect(self.choose_settings_to_load)
@@ -374,6 +376,12 @@ class MainWindow(QtWidgets.QMainWindow):
         self.next_action.setShortcuts([QtGui.QKeySequence("Ctrl+]"), QtGui.QKeySequence("Ctrl+Right")])
         self.next_action.triggered.connect(lambda: self.go_to_step(1))
 
+    def open_database(self, selector=None):
+        from idtims_app.widgets.database_dialog import DatabaseDialog
+        dialog = DatabaseDialog(self, app_settings(), selector)
+        dialog.exec()
+        return dialog
+
     def open_update_settings(self):
         if self._updates_dialog is None:
             self._updates_dialog = UpdatesDialog(self.updater, self)
@@ -401,6 +409,13 @@ class MainWindow(QtWidgets.QMainWindow):
         if not paths:
             return None
         try:
+            links = [str(p) for p in paths if str(p).startswith("idtims:")]
+            if links:
+                if len(paths) != 1:
+                    raise ValueError("Open one database link at a time.")
+                from idtims_app.database import parse_link
+                self.open_database(parse_link(links[0]))
+                return None
             objects = []
             for path in paths:
                 text = Path(path).read_text(encoding="utf-8-sig")

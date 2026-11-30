@@ -126,6 +126,7 @@ class Session:
         self.source_records = []
         self.project_path = None
         self.origin = None
+        self.database_reduction = None
         self.engine_note = ""
         self.autosave_id = uuid.uuid4().hex
         self._saved_project_fingerprint = None
@@ -190,6 +191,7 @@ class Session:
             table.no_oxide_confirmed = {f for f in previous.no_oxide_confirmed
                                         if f in table.fraction_ids}
             table.database_spike_confirmations = dict(previous.database_spike_confirmations)
+            table.database_registry = previous.database_registry
         else:
             self.ratios_editable = False
             self.manual = False
@@ -698,8 +700,10 @@ class Session:
         if index == 0:
             # Database tracer decisions belong to Tracer, which must be reachable
             # even when every otherwise complete fraction awaits confirmation.
+            # Database rows also enter their supplementary weights on Tracer.
             return self.table is not None and any(
                 not any(i.blocking and i.kind not in {"database_spike", "unconfirmed_database_spike"}
+                        and not (self.database_reduction is not None and i.kind == "missing_setup")
                         for i in self.issues(fid)) for fid in self.table.fraction_ids)
         if index == 1:
             return bool(self.ready_ids()) and not self.tracer_problems()
@@ -803,7 +807,10 @@ class Session:
 
     def tracer_table(self, name, spike_key=None, with_derivations=False, *, with_sources=False):
         """Completed rows; optionally include notes and quantity -> (kind, note)."""
-        frame = load_spike_data(name, self.tracer_version(name), spike_key=spike_key)
+        from IDTIMS_UPbRPy.spike_registry import using_registry
+        registry = self.table.database_registry if self.table and spike_key is not None else None
+        with using_registry(registry):
+            frame = load_spike_data(name, self.tracer_version(name), spike_key=spike_key)
         numeric = frame.loc[["value", "uncertainty"]].apply(pd.to_numeric, errors="coerce")
         numeric, notes, sources = complete_tracer(
             numeric, spike_key or f"{name} {self.tracer_version(name)}",

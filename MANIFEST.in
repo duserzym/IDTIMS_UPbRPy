@@ -8,3 +8,4 @@ prune outputs
 exclude *.xls
 
 recursive-include release-notes *.md
+recursive-include packaging *.spec *.py *.desktop *.ps1

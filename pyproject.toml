@@ -17,6 +17,7 @@ build = ["PyInstaller>=6.17,<7"]
 
 [project.scripts]
 idtims-app = "idtims_app.main:main"
+idtims-database = "idtims_app.database_cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
