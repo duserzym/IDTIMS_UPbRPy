@@ -187,6 +187,7 @@ def test_frozen_update_smoke_requires_all_checks(monkeypatch, tmp_path, failed):
         assert args[0] == "--update-self-test"
         assert args[1] == (work / "update-self-test.json").as_uri()
         manifest = json.loads((work / "update-self-test.json").read_text())
+        assert manifest["version"] == build_desktop.project_version()
         verify_file(work / "update-self-test.zip",
                     manifest["platforms"][platform_key()]["signature"], SELF_TEST_PUBKEY)
         assert kwargs["check"] is False

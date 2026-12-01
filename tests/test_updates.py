@@ -20,6 +20,13 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_config_and_notes():
+    try:
+        import tomllib
+    except ModuleNotFoundError:
+        import tomli as tomllib
+    from IDTIMS_UPbRPy import __version__ as engine_version
+    project_version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
+    assert project_version == engine_version == __version__
     config = update_config()
     assert config.repo == "duserzym/IDTIMS_UPbRPy"
     assert config.app_name == branding.DISPLAY_NAME

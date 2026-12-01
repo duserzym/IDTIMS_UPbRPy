@@ -81,7 +81,7 @@ def test_new_notes_in_popover_and_settings(window, manual, status):
     assert release_notes_url(updater) == "https://github.com/duserzym/IDTIMS_UPbRPy/releases/tag/v9.0.0"
 
 
-@pytest.mark.parametrize("previous", [None, "0.2.1", __version__])
+@pytest.mark.parametrize("previous", [None, "0.2.1", "0.2.4", __version__])
 def test_whats_new_once_after_version_change(app, tmp_path, previous):
     settings = QtCore.QSettings(str(tmp_path / "upgrades.ini"), QtCore.QSettings.Format.IniFormat)
     if previous:
@@ -93,7 +93,7 @@ def test_whats_new_once_after_version_change(app, tmp_path, previous):
     spy = QtTest.QSignalSpy(updater.whatsNew)
     updater.start_scheduler()
     settle()
-    upgraded = previous == "0.2.1"
+    upgraded = previous is not None and previous != __version__
     card = button.whats_new_card
     assert spy.count() == int(upgraded)
     assert card.isVisible() == upgraded

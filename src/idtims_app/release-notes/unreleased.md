@@ -1,4 +1,1 @@
-- Sign in to upbdb through its browser page, choose an account lab, and keep credentials in this app's OS keychain; sign out revokes.
-- Headless reduction uses the saved connection or automation environment; authorship follows the signed-in account.
-- Use pinned database-row sample mass; retain explicit mass corrections and input sources in previews and canonical settings.
-- Keep bulk reads, offline publication, unchanged-date reuse and notebook/numerical behavior.
+- No unreleased changes.
