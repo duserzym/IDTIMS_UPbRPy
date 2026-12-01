@@ -376,10 +376,14 @@ class MainWindow(QtWidgets.QMainWindow):
         self.next_action.setShortcuts([QtGui.QKeySequence("Ctrl+]"), QtGui.QKeySequence("Ctrl+Right")])
         self.next_action.triggered.connect(lambda: self.go_to_step(1))
 
-    def open_database(self, selector=None):
+    def open_database(self, selector=None, auth_callback=None):
         from idtims_app.widgets.database_dialog import DatabaseDialog
-        dialog = DatabaseDialog(self, app_settings(), selector)
-        dialog.exec()
+        dialog = DatabaseDialog(self, app_settings(), selector, auth_callback=auth_callback)
+        self._database_dialog = dialog
+        try:
+            dialog.exec()
+        finally:
+            self._database_dialog = None
         return dialog
 
     def open_update_settings(self):
@@ -409,6 +413,16 @@ class MainWindow(QtWidgets.QMainWindow):
         if not paths:
             return None
         try:
+            auth_links = [str(p) for p in paths if str(p).startswith("idtims://auth/")]
+            if auth_links:
+                if len(paths) != 1:
+                    raise ValueError("Open one database sign-in callback at a time.")
+                dialog = getattr(self, "_database_dialog", None)
+                if dialog is not None:
+                    dialog.complete_sign_in(auth_links[0])
+                else:
+                    self.open_database(auth_callback=auth_links[0])
+                return None
             links = [str(p) for p in paths if str(p).startswith("idtims:")]
             if links:
                 if len(paths) != 1:

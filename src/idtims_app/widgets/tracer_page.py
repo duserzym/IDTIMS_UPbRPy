@@ -67,6 +67,8 @@ class TracerModel(QtCore.QAbstractTableModel):
             return str(section + 1) if role == QtCore.Qt.ItemDataRole.DisplayRole else None
         if role == QtCore.Qt.ItemDataRole.DisplayRole:
             return HEADERS[COLUMNS[section]]
+        if role == QtCore.Qt.ItemDataRole.ToolTipRole and COLUMNS[section] == "Sample Weight (mg)" and self.session.database_reduction:
+            return "A supplied database row mass is pinned. Editing it here explicitly overrides sample mass; the preview and published settings retain both values. Enter a mass if the row has none."
         if role == QtCore.Qt.ItemDataRole.ToolTipRole:
             return COLUMNS[section]
         return None
@@ -100,6 +102,8 @@ class TracerModel(QtCore.QAbstractTableModel):
             return QtGui.QBrush(color)
         if role == QtCore.Qt.ItemDataRole.ToolTipRole:
             lines = [escape(i.message) for i in issues]
+            if column == "Sample Weight (mg)" and self.session.database_reduction:
+                lines.append(escape(self.headerData(index.column(), QtCore.Qt.Orientation.Horizontal, role)))
             value = self.session.display_text(row, column)
             if value in CHOICE_TIPS and column in ("Spike Type", "Collector"):
                 lines.insert(0, f"{escape(value)}: {CHOICE_TIPS[value]}")

@@ -1,0 +1,4 @@
+Authentication port source: duserzym/UPbRPy at 9b590873b24db1bb80946f8399cd0ec54dd39c1b
+Source files: UPbRPy/integration/upbdb.py; GUI/database.py
+Port (not a verbatim vendor): database_auth.py and widgets/database_dialog.py
+Rationale/adaptations: DATABASE_AUTH_SOURCE.md

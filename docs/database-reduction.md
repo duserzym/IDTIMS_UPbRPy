@@ -1,12 +1,41 @@
 # Reduce current upbdb ratios and publish dates
 
-Use **File → Database…**. Enter the server's base URL (without `/v1`), lab UUID,
-account UUID and an existing upbdb access token. The URL and IDs are saved in
-the app's settings. The token stays in memory for this app session; it is never
-written into a project or the outbox. This checkout previously supported only
-offline database-linked CSVs, so it had no HTTP sign-in session to reuse.
-`UPBDB_URL`, `UPBDB_LAB_ID`, `UPBDB_AUTHOR_ID`, and `UPBDB_TOKEN` supply the same
-connection for unattended use. Do not put credentials in a link or a notebook.
+Use **File → Database…**. Enter the upbdb **Server address**, then choose
+**Sign in…**. As in UPbRPy Studio, your browser opens upbdb's connection page:
+sign in with ORCID, Google, GitHub or a password, then approve signing ID-TIMS
+Reduction in. The browser returns to `idtims://auth/callback`; the app checks
+its pending state, exchanges the one-time code and verifies the account.
+Choose **Lab** from the signed-in account's labs. Account/lab UUIDs and access
+tokens are not typed into the dialog. **Refresh account** rechecks your account
+and lab access without signing in again.
+
+The token lives in the OS keychain under service `IDTIMS_UPbRPy`, keyed by the
+normalized server address, separate from Studio and filament. **Sign out**
+revokes it on upbdb and removes the local credential. If offline, the app forgets
+it locally and tells you revocation could not be confirmed: revoke that device
+token on upbdb when connected. Account/lab choices and previews are cleared on
+sign-out or server change. Projects/outbox remain scoped to the original
+server, lab and account and cannot be replayed by a different account.
+
+The optional `database` extra (also included in `gui`) declares `keyring`.
+When no system keychain is usable, sign-in lasts only for the current process;
+the account label explicitly reports this. Third-party file keyring backends
+are refused. Tokens never go into files, projects, outbox, links or logs.
+Server address/lab choices are nonsecret and are shared with the headless CLI in
+`database-connection.json` under the app's platform configuration directory:
+`~/Library/Application Support/idtims-reduction` on macOS,
+`%APPDATA%/idtims-reduction` on Windows, or
+`${XDG_CONFIG_HOME:-~/.config}/idtims-reduction` on Linux.
+`IDTIMS_CONNECTION_FILE` overrides this location for tests or managed setups.
+The GUI also retains Studio's setting key `database/last_server` in this app's
+own QSettings; it never changes Studio's settings or credentials.
+
+The headless command reuses that saved server/lab and keychain token, verifies
+`/accounts/me` and pages `/labs`. Automation can instead supply `UPBDB_URL`,
+`UPBDB_LAB_ID` and `UPBDB_TOKEN`. The author always comes from the authenticated
+account. `UPBDB_AUTHOR_ID` is optional for compatibility and is accepted only
+when equal to that account's UUID. No environment token is saved in the keychain
+or connection file. Do not put credentials in a link or notebook.
 
 Select **Sample**, **Chemistry batch** or **Fraction**, paste its UUID from
 UPb Lab, and choose **Load ratios**. The app reads the paged fraction overview,
@@ -36,8 +65,7 @@ checks the composition and version against that source. A mismatched source
 blocks loading or publication with a plain-word error. A legacy source marked
 unavailable can still be loaded for calculation, but publication is refused:
 ask the lab to re-import the original registry and reload verified inputs.
-Existing setup, oxide and covariance checks still
-apply. Choose diagnostic mode only deliberately; substitutions and warnings
+Existing setup, oxide and covariance checks still apply. Choose diagnostic mode only deliberately; substitutions and warnings
 accompany the published date. The numerical formulas are unchanged.
 
 ## Fraction setup and input sources
@@ -50,13 +78,28 @@ missing tracer name is also filled from that solution. The visible solution
 catalog is paged once per load, and spike versions are fetched once per UUID,
 including pinned inactive solutions. These rules apply only to database loading.
 
-Filament's database rows already carry **Spike Weight (g)**. That weight, measured
-ratios, tracer key/version and all other supplied row values stay pinned to the
-ratio revision. **Sample Weight (mg)** is not held in the database: enter it in
-the existing **Tracer** table, as with file-based inputs. The value and database
-solution snapshot are saved with the project. If a required row input such as
-spike weight is absent, correct the upstream ratio revision; the app does not
-replace it with a sample mass or an inferred value.
+Sample mass is entered in **UPb Lab's TIMS tab**, stored on the TIMS Fraction
+as `sample_weight_mg` (nullable positive decimal, mg) and
+`sample_weight_estimated` (default true; zircon masses are generally nominal).
+Filament copies the exact decimal string to **Sample Weight (mg)** in its
+published ratio row. Reduction uses this pinned row value, not a fresh fraction
+lookup that could change after publication. It invents no mass/default. The
+estimated flag is not inferred from the mass or added to the fixed row contract;
+if metadata columns carry it, they are retained like other row metadata.
+
+Filament also supplies **Spike Weight (g)**. That weight, mass, measured ratios,
+tracer key/version and chemistry metadata remain pinned to the ratio revision.
+Preview labels sample mass as **database row**. If an older row lacks mass,
+enter it on the existing **Tracer** table or supply `--fraction-inputs`; save the
+project to retain it. Missing mass is reported per fraction before publication.
+
+A deliberate sample-mass override is possible: editing an existing mass in the
+Tracer table is explicit, and preview/settings retain the original row value,
+new value, `source: "user"` and `override: true`. For headless use an individual
+fraction's `overrides` block (example below). Ordinary defaults only fill gaps;
+an ordinary per-fraction value cannot silently replace a supplied row mass.
+Measured ratios/spike identity/spike weight still require an upstream revision
+to change. The immutable ratio row/hash are preserved even with a mass override.
 
 For a 535 tracer, **Collector** must be F (Faraday) or D (Daly). Keep the measured
 row's detector when present. If absent, enter it in the existing table: chemistry
@@ -68,11 +111,11 @@ confirm that no oxide correction applies. No missing mass/detector is guessed.
 
 Every nonempty effective table value is captured in the date revision's canonical
 settings under `fraction_inputs`, with its value and source. **database** means
-resolved from the pinned solution/connection; **row** means the immutable ratio
-row (including database-linked spike weight); **user** means a supplementary
-value for a field absent from that row. The same source-labelled values appear
+resolved from the pinned solution/connection; **database row** identifies the pinned sample mass; **row** means other immutable
+ratio-row values (including database-linked spike weight); **user** means a
+supplementary value or explicit sample-mass override. The same source-labelled values appear
 in the preview. Settings also pin the database solution UUID/type, spike and
-no-oxide confirmations. Changes to supplementary inputs require recalculation
+no-oxide confirmations. Changes to user inputs require recalculation
 and produce a new settings/revision hash. Measured-row edits remain prohibited.
 
 Missing/invalid inputs are listed per fraction and per field. Headless reduction
@@ -145,8 +188,11 @@ requires a server connection; there is no automatic background mirror.
 
 UPb Lab may open `idtims://fraction/<uuid>`, `idtims://sample/<uuid>` or
 `idtims://batch/<uuid>`. Each opens the database picker with that selection and
-loads current measured ratios. Links cannot supply a server, account or token;
-queries, fragments and unrelated targets are rejected. An existing app receives
+loads current measured ratios. Reduction links cannot supply a server, account or
+token; queries, fragments and unrelated targets are rejected. The separate
+`idtims://auth/callback?code=…&state=…` route accepts only a pending sign-in state
+and uses the server selected before opening the browser; it never takes a token
+or server from the callback. An existing app receives
 links through its normal single-instance handoff or macOS file-open events.
 
 The PyInstaller macOS bundle declares the scheme. Linux packaging includes
@@ -161,7 +207,7 @@ register the source checkout with the operating system.
 No Qt, web browser or listening port is needed:
 
 ```sh
-# Set UPBDB_* connection variables securely in your environment first.
+# Sign in through Database first, or set UPBDB_* securely for automation.
 .venv/bin/python -m idtims_app.database_cli --sample SAMPLE_UUID \
   --accept-database-spike --settings SETTINGS_JSON --fraction-inputs inputs.json --dry-run
 .venv/bin/python -m idtims_app.database_cli --batch BATCH_UUID \
@@ -190,8 +236,8 @@ the JSON output includes per-fraction outcomes.
 
 These are synthetic values, not recommended sample masses. Precedence is
 `defaults` < fraction name < fraction UUID. Defaults fill only gaps in the
-measured row. Unknown or ambiguous targets, unsupported columns, and explicit
-overrides of supplied row inputs are errors. Supplementary columns are
+measured row. Unknown or ambiguous targets, unsupported columns, and ordinary replacements of supplied row inputs are errors. Only the explicit
+sample-mass override described below may replace a supplied row mass. Supplementary columns are
 `Sample Weight (mg)`, `Collector`, `U Oxide 18O/16O` and `U Oxide Formula`.
 Inputs naming a skipped Pb-only fraction are validated but never reduced.
 Without sufficient values the command exits 1 with field-by-field `missing_inputs`
@@ -200,6 +246,17 @@ still accompany successful publication of the complete fractions; inspect the
 per-fraction JSON outcomes. Use `--confirm-no-oxide` only when that statement
 applies to the loaded fractions.
 
+For an explicit correction to a pinned mass (synthetic example):
+
+```json
+{"z2": {"overrides": {"Sample Weight (mg)": 0.02}}}
+```
+
+`overrides` is allowed only for individual fractions and only for sample mass;
+it cannot be hidden inside `defaults`. GUI table edits record the same override.
+Canonical settings retain `database_row_value` exactly as received alongside the
+new numerical value, so the correction is reviewable and changes the revision.
+
 ```python
 from idtims_app.database_cli import connection
 from idtims_app.database import Outbox, reduce_and_publish
@@ -207,7 +264,7 @@ from idtims_app.database import Outbox, reduce_and_publish
 result = reduce_and_publish(
     connection(), sample_id="SAMPLE_UUID", accept_database_spike=True,
     dry_run=True, settings=my_existing_reduction_settings,
-    fraction_inputs={"defaults": {"Sample Weight (mg)": 0.01}},  # synthetic example
+    # fraction_inputs is optional when the published rows carry sample mass.
 )
 ```
 
@@ -247,3 +304,15 @@ picker and publishing at 1024×640 and 1512×982. A supervisor should still chec
 deployed authentication/permissions, HTTP proxy behavior and OS cold/warm
 deep-link delivery on packaged builds. No live server, browser, installer or
 operating-system registration is exercised by these tests.
+
+
+Studio's full database client depends on its session bundles, engine and GUI,
+so the auth subset was ported rather than vendored wholesale. Source commit and
+adaptations are pinned in `src/idtims_app/DATABASE_AUTH_SOURCE.md` and
+`VENDORED_AUTH` (UPbRPy `9b590873b24db1bb80946f8399cd0ec54dd39c1b`).
+The read-only round-2 server snapshot currently lacks the `idtims` handoff
+purpose and callback allowlist entry: the server/web connect page must support
+`app=idtims` and `idtims://auth/callback` before browser sign-in can be tested
+live. No Studio callback or app identity is substituted. Authentication and
+revocation tests use in-process fakes; a supervisor must verify deployed browser
+handoff and native keychain access on installed builds.

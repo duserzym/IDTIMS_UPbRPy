@@ -45,6 +45,8 @@ data_files = [
 hidden_imports = [
     "truststore",
     "certifi",
+    "keyring",
+    *collect_submodules("keyring.backends"),
     "PySide6.QtSvg",
     "PySide6.QtNetwork",
     # As Studio's spec: pyqtgraph loads its exporters lazily (plot context menu).

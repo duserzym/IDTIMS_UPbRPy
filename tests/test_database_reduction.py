@@ -1182,3 +1182,73 @@ def test_cli_repeat_returns_existing_revision_and_nothing_changed(connected, mon
     repeated = json.loads(capsys.readouterr().out)["publication"][0]
     assert repeated["nothing_changed"] and repeated["message"] == "nothing changed"
     assert repeated["revision"]["id"] == original and len(server.dates) == 1
+
+
+def test_database_row_mass_is_authoritative_and_full_precision(connected, tmp_path):
+    client, server = connected
+    record = server.ratios[uid(20)]
+    row = json.loads(record["canonical_row"])
+    row["Sample Weight (mg)"] = "0.012345678901234567"
+    record.update(canonical_row=canonical(row), row_hash=sha256(canonical(row)))
+    result = database.reduce_and_publish(client, sample_id=uid(2), settings=handoff_settings(),
+        accept_database_spike=True, confirm_no_oxide=True, dry_run=True,
+        fraction_inputs={"defaults": {"Sample Weight (mg)": 999}})
+    field = result["preview"][0]["fraction_inputs"]["Sample Weight (mg)"]
+    assert field == {"value": float(row["Sample Weight (mg)"]), "source": "database row"}
+    assert json.loads(record["canonical_row"])["Sample Weight (mg)"] == "0.012345678901234567"
+    session = database.load_current(client, sample_id=uid(2))
+    with pytest.raises(ValueError, match="explicit per-fraction overrides block"):
+        database.apply_fraction_inputs(session, {"z1": {"Sample Weight (mg)": 0.02}})
+
+
+def test_explicit_mass_override_pins_both_values_and_survives_project(connected):
+    client, server = connected
+    session = database.load_current(client, sample_id=uid(2))
+    original = json.loads(server.ratios[uid(20)]["canonical_row"])["Sample Weight (mg)"]
+    database.apply_fraction_inputs(session, {uid(10): {"overrides": {"Sample Weight (mg)": 0.02}}})
+    session.settings = handoff_settings()
+    session.set_strict_covariance(False)
+    session.confirm_all("unconfirmed_database_spike")
+    session.confirm_all("missing_oxide")
+    session.reduce()
+    draft = database.previews(session, client)[0]
+    expected = {"value": 0.02, "source": "user", "override": True, "database_row_value": original}
+    assert draft["fraction_inputs"]["Sample Weight (mg)"] == expected
+    settings = parse_canonical(draft["body"]["settings_canonical_json"])
+    assert settings["fraction_inputs"]["Sample Weight (mg)"] == expected
+    restored = project.restore(project.document(session))
+    assert database.previews(restored, client) == [draft]
+    assert restored.set_value(0, "Sample Weight (mg)", "0.03") is None
+    restored.reduce()
+    assert database.previews(restored, client)[0]["fraction_inputs"]["Sample Weight (mg)"]["database_row_value"] == original
+    restored.set_value(0, "Sample Weight (mg)", original)
+    restored.reduce()
+    assert database.previews(restored, client)[0]["fraction_inputs"]["Sample Weight (mg)"]["source"] == "database row"
+    assert not restored.database_reduction.get("input_overrides")
+
+
+def test_mass_override_cannot_be_unrecorded_or_change_other_row_inputs(connected):
+    client, server = connected
+    session = reduced(client)
+    session.table.frame.loc[0, "Sample Weight (mg)"] = 0.02
+    session.reduce()
+    with pytest.raises(ValueError, match="edited"):
+        database.previews(session, client)
+    for inputs in ({"defaults": {"overrides": {"Sample Weight (mg)": 0.02}}},
+                   {"z1": {"overrides": {"Spike Weight (g)": 0.02}}}):
+        with pytest.raises(ValueError, match="overrides must explicitly name"):
+            database.apply_fraction_inputs(session, inputs)
+    database.apply_fraction_inputs(session, {"z1": {"overrides": {"Sample Weight (mg)": 0.03}}})
+    session.database_reduction["input_overrides"]["z1"]["Sample Weight (mg)"]["database_row_value"] = "forged"
+    session.reduce()
+    with pytest.raises(ValueError, match="explicit input override"):
+        database.previews(session, client)
+
+
+def test_bad_input_file_does_not_partially_record_overrides(connected):
+    client, server = connected
+    session = database.load_current(client, sample_id=uid(2))
+    before = copy.deepcopy(session.database_reduction)
+    with pytest.raises(ValueError):
+        database.apply_fraction_inputs(session, {"z1": {"overrides": {"Sample Weight (mg)": "bad"}}})
+    assert session.database_reduction == before

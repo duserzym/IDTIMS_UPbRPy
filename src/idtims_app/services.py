@@ -337,6 +337,9 @@ class Session:
                       "Fraction UID", "Database Server") \
                 and frame.iat[row, frame.columns.get_loc(column)] != value:
             table.database_spike_confirmations.pop(fid, None)
+        if self.database_reduction is not None and column == "Sample Weight (mg)":
+            from idtims_app.database import record_input_override
+            record_input_override(self, fid, column, value)
         frame.iat[row, frame.columns.get_loc(column)] = value
         self._changed()
         return None

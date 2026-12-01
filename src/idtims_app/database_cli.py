@@ -8,28 +8,12 @@ from pathlib import Path
 import sys
 
 from IDTIMS_UPbRPy.settings import ReductionSettings
-from IDTIMS_UPbRPy.upbdb import Client
 from idtims_app.database import Outbox, reduce_and_publish
+from idtims_app.database_auth import connection
 
 
 def outbox_directory():
     return Path(os.environ.get("IDTIMS_OUTBOX_DIR", str(Path.home() / ".local/share/idtims-reduction/outbox")))
-
-
-def connection(values=None, *, token=None, transport=None):
-    """Shared non-Qt connection loader; GUI supplies its saved settings.
-
-    Credentials are supplied at runtime, never embedded in links or projects.
-    Environment values also support unattended supervisor runs.
-    """
-    values = values or {}
-    required = {k: values.get(k) or os.environ.get("UPBDB_" + k.upper())
-                for k in ("url", "lab_id", "author_id")}
-    token = token or os.environ.get("UPBDB_TOKEN")
-    if not all(required.values()) or not token:
-        raise ValueError("Configure the upbdb URL, lab UUID, account UUID and access token in Database Connection or UPBDB_URL, UPBDB_LAB_ID, UPBDB_AUTHOR_ID, UPBDB_TOKEN.")
-    return Client(required["url"], token, lab_id=required["lab_id"],
-                  author_id=required["author_id"], transport=transport)
 
 
 def main(argv=None):

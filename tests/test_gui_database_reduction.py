@@ -15,6 +15,13 @@ from IDTIMS_UPbRPy.upbdb import revision_body
 from idtims_app import database
 
 
+@pytest.fixture(autouse=True)
+def isolated_credentials(monkeypatch, tmp_path):
+    from idtims_app import database_auth
+    monkeypatch.setenv("IDTIMS_CONNECTION_FILE", str(tmp_path / "connection.json"))
+    monkeypatch.setattr(database_auth, "_token_store", database_auth.MemoryTokenStore())
+
+
 def finished(dialog):
     deadline = time.monotonic() + 15
     while dialog.worker is not None and time.monotonic() < deadline:
@@ -145,6 +152,10 @@ def test_real_handoff_uses_existing_gui_weight_table(app, filament_connected, mo
         session.confirm_all("missing_oxide")
         for index in range(3):
             cell = model.index(index, COLUMNS.index("Sample Weight (mg)"))
+            assert "Enter a mass" in model.headerData(cell.column(), QtCore.Qt.Orientation.Horizontal,
+                                                      QtCore.Qt.ItemDataRole.ToolTipRole)
+            tooltip = model.data(cell, QtCore.Qt.ItemDataRole.ToolTipRole)
+            assert "Sample Weight" in tooltip and "explicitly overrides" in tooltip
             assert model.flags(cell) & QtCore.Qt.ItemFlag.ItemIsEditable
             assert model.setData(cell, "0.01")
         session.reduce()
@@ -157,6 +168,104 @@ def test_real_handoff_uses_existing_gui_weight_table(app, filament_connected, mo
         assert displayed[0]["fraction_inputs"]["Sample Weight (mg)"]["source"] == "user"
         assert displayed[0]["fraction_inputs"]["Spike Type"]["source"] == "database"
         assert displayed[0]["fraction_inputs"]["Spike Weight (g)"]["source"] == "row"
+    finally:
+        dialog.close()
+        window.close()
+        dialog.deleteLater()
+        window.deleteLater()
+        settle()
+
+
+@pytest.mark.parametrize("size", [(1024, 640), (1280, 800)])
+def test_studio_signin_lab_picker_keychain_and_signout(app, monkeypatch, tmp_path, size):
+    from urllib.parse import parse_qs, urlsplit
+    from PySide6 import QtGui
+    from idtims_app import database_auth as auth
+    from idtims_app.window import MainWindow, app_settings
+    from idtims_app.widgets.database_dialog import DatabaseDialog
+    from test_database_auth import FakeAuth, TOKEN, SERVER
+    monkeypatch.setenv("IDTIMS_CONNECTION_FILE", str(tmp_path / "connection.json"))
+    settings = app_settings()
+    settings.remove(auth.SETTINGS_LAST_SERVER)
+    settings.remove("upbdb/url")
+    store = auth.MemoryTokenStore()
+    transport = FakeAuth()
+    manager = auth.Auth(store=store, transport=transport)
+    opened = []
+    monkeypatch.setattr(QtGui.QDesktopServices, "openUrl", lambda url: opened.append(url.toString()) or True)
+    window = MainWindow(confirm_close=False)
+    window._database_auth = manager
+    dialog = DatabaseDialog(window, settings)
+    window._database_dialog = dialog
+    try:
+        window.resize(*size)
+        window.show()
+        dialog.show()
+        dialog.fields["url"].setText("EXAMPLE.invalid/v1/")
+        dialog.sign_in()
+        assert len(opened) == 1 and not transport.calls
+        state = parse_qs(urlsplit(opened[0]).fragment.split("?", 1)[1])["state"][0]
+        callback = auth.AUTH_CALLBACK_URL + "?code=synthetic-code&state=" + state
+        assert window.open_paths([callback]) is None
+        finished(dialog)
+        assert dialog.account["id"] == uid(4)
+        assert dialog.lab.findText("Synthetic Lab") >= 0 and dialog.lab.findText("Other Lab") >= 0
+        assert "UUID" not in dialog.lab.toolTip()
+        assert not hasattr(dialog, "token") and set(dialog.fields) == {"url"}
+        dialog.lab.setCurrentIndex(dialog.lab.findData(uid(1)))
+        client = dialog.get_client()
+        assert client.author_id == uid(4) and client.lab_id == uid(1) and client.token == TOKEN
+        assert settings.value(auth.SETTINGS_LAST_SERVER) == SERVER
+        text = auth.config_path().read_text()
+        assert TOKEN not in text and "synthetic-code" not in text and state not in text
+        assert "OS keychain unavailable" in dialog.account_label.text()
+        assert dialog.rect().contains(dialog.sign_in_button.geometry()) or dialog.sign_in_button.isVisible()
+        for button in (dialog.sign_in_button, dialog.sign_out_button, dialog.refresh_account_button,
+                       dialog.load_button, dialog.current_button, dialog.close_button):
+            rect = QtCore.QRect(button.mapTo(dialog, QtCore.QPoint(0, 0)), button.size())
+            assert dialog.rect().contains(rect)
+        dialog.sign_out()
+        finished(dialog)
+        assert transport.revoked and not store.tokens and dialog.client is None
+        assert dialog.account is None and dialog.lab.count() == 0
+        assert "revoked" in dialog.status.toPlainText()
+        with pytest.raises(ValueError, match="Sign in"):
+            dialog.get_client()
+    finally:
+        window._database_dialog = None
+        dialog.close()
+        window.close()
+        dialog.deleteLater()
+        window.deleteLater()
+        settle()
+
+
+def test_saved_signin_restores_verified_account_without_token_field(app, monkeypatch, tmp_path):
+    from idtims_app import database_auth as auth
+    from idtims_app.window import MainWindow, app_settings
+    from idtims_app.widgets.database_dialog import DatabaseDialog
+    from test_database_auth import FakeAuth, TOKEN, SERVER
+    monkeypatch.setenv("IDTIMS_CONNECTION_FILE", str(tmp_path / "connection.json"))
+    auth.save_connection(SERVER, uid(2))
+    settings = app_settings()
+    settings.setValue(auth.SETTINGS_LAST_SERVER, SERVER)
+    settings.setValue(auth.SETTINGS_LAB, uid(2))
+    store = auth.MemoryTokenStore()
+    store.set(SERVER, TOKEN)
+    transport = FakeAuth()
+    window = MainWindow(confirm_close=False)
+    window._database_auth = auth.Auth(store=store, transport=transport)
+    dialog = DatabaseDialog(window, settings)
+    try:
+        settle()
+        finished(dialog)
+        assert dialog.account["id"] == uid(4) and dialog.lab.currentData() == uid(2)
+        assert dialog.get_client().author_id == uid(4)
+        store.set(SERVER, "rotated-without-refresh")
+        with pytest.raises(ValueError, match="Sign in"):
+            dialog.get_client()
+        dialog.fields["url"].setText("https://other.invalid")
+        assert dialog.account is None and not dialog.lab.count()
     finally:
         dialog.close()
         window.close()

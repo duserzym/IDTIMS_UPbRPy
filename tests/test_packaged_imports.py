@@ -19,7 +19,8 @@ SRC = ROOT / "src"
 QT_FREE_APP_MODULES = {"idtims_app", "idtims_app.branding", "idtims_app.steps",
                        "idtims_app.services", "idtims_app.verification",
                        "idtims_app.reduction", "idtims_app.review", "idtims_app.project",
-                       "idtims_app.autosave", "idtims_app.reporting"}
+                       "idtims_app.autosave", "idtims_app.reporting",
+                       "idtims_app.database", "idtims_app.database_cli", "idtims_app.database_auth"}
 HAS_QT = importlib.util.find_spec("PySide6") is not None and \
     importlib.util.find_spec("pyqtgraph") is not None
 

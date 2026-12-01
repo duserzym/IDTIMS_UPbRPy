@@ -3,15 +3,17 @@ from __future__ import annotations
 
 import json
 
-from PySide6 import QtCore, QtWidgets
+from PySide6 import QtCore, QtGui, QtWidgets
 
 from idtims_app.database import Outbox, load_current, previews, input_problems, format_input_problems
-from idtims_app.database_cli import connection, outbox_directory
+from idtims_app.database_cli import outbox_directory
+from idtims_app import database_auth as auth_module
+from IDTIMS_UPbRPy.upbdb import Client
 from idtims_app.workers import FunctionWorker
 
 
 class DatabaseDialog(QtWidgets.QDialog):
-    def __init__(self, window, settings, selector=None):
+    def __init__(self, window, settings, selector=None, auth_callback=None):
         super().__init__(window)
         self.window, self.settings = window, settings
         self.setWindowTitle("upbdb — measured ratios and dates")
@@ -22,15 +24,31 @@ class DatabaseDialog(QtWidgets.QDialog):
         self.client = None
         layout = QtWidgets.QVBoxLayout(self)
         form = QtWidgets.QFormLayout()
-        self.fields = {}
-        for key, label in (("url", "Server URL"), ("lab_id", "Lab UUID"), ("author_id", "Account UUID")):
-            field = QtWidgets.QLineEdit(str(settings.value("upbdb/" + key, "") or ""))
-            self.fields[key] = field
-            form.addRow(label, field)
-        self.token = QtWidgets.QLineEdit(getattr(window, "_database_token", ""))
-        self.token.setEchoMode(QtWidgets.QLineEdit.EchoMode.Password)
-        self.token.setPlaceholderText("Access token for this session, or UPBDB_TOKEN")
-        form.addRow("Access token", self.token)
+        self.auth = getattr(window, "_database_auth", None) or auth_module.Auth()
+        window._database_auth = self.auth
+        self.account = None
+        self.auth_server = None
+        self._labs = []
+        saved = auth_module.saved_connection()
+        server = settings.value(auth_module.SETTINGS_LAST_SERVER, "") or saved.get(
+            auth_module.SETTINGS_LAST_SERVER) or settings.value("upbdb/url", "")
+        self.fields = {"url": QtWidgets.QLineEdit(str(server or ""))}
+        self.fields["url"].setPlaceholderText("upbdb server address")
+        form.addRow("Server address", self.fields["url"])
+        self.account_label = QtWidgets.QLabel("Not signed in")
+        self.account_label.setWordWrap(True)
+        form.addRow("Account", self.account_label)
+        self.lab = QtWidgets.QComboBox()
+        self.lab.setMinimumContentsLength(16)
+        self.lab.setSizeAdjustPolicy(QtWidgets.QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        form.addRow("Lab", self.lab)
+        auth_buttons = QtWidgets.QHBoxLayout()
+        self.sign_in_button = QtWidgets.QPushButton("Sign in…")
+        self.sign_out_button = QtWidgets.QPushButton("Sign out")
+        self.refresh_account_button = QtWidgets.QPushButton("Refresh account")
+        for button in (self.sign_in_button, self.sign_out_button, self.refresh_account_button):
+            auth_buttons.addWidget(button)
+        form.addRow(auth_buttons)
         target = QtWidgets.QHBoxLayout()
         self.kind = QtWidgets.QComboBox()
         self.kind.addItems(["Sample", "Chemistry batch", "Fraction"])
@@ -75,47 +93,175 @@ class DatabaseDialog(QtWidgets.QDialog):
         self.close_button.clicked.connect(self.close)
         self.kind.currentIndexChanged.connect(self.invalidate)
         self.uid.textChanged.connect(self.invalidate)
-        for field in [*self.fields.values(), self.token]:
-            field.textChanged.connect(self.invalidate)
-        if selector:
+        self.fields["url"].textChanged.connect(self.server_changed)
+        self.lab.currentIndexChanged.connect(self.invalidate)
+        self.sign_in_button.clicked.connect(self.sign_in)
+        self.sign_out_button.clicked.connect(self.sign_out)
+        self.refresh_account_button.clicked.connect(self.restore_account)
+        self.sign_out_button.setEnabled(False)
+        if auth_callback:
+            QtCore.QTimer.singleShot(0, lambda: self.complete_sign_in(auth_callback))
+        elif selector:
             key, value = next(iter(selector.items()))
             self.kind.setCurrentIndex({"sample_id": 0, "batch_id": 1, "fraction_ids": 2}[key])
             self.uid.setText(value[0] if isinstance(value, list) else value)
-            QtCore.QTimer.singleShot(0, self.load)
+            def connected_load():
+                self.restore_account(after=self.load)
+            QtCore.QTimer.singleShot(0, connected_load)
+        elif server:
+            QtCore.QTimer.singleShot(0, self.restore_account)
 
     def invalidate(self, *_):
         self.drafts = None
         self.publish_button.setEnabled(False)
         self.current_button.setEnabled(False)
 
+    def server_changed(self, *_):
+        self.invalidate()
+        self.account = None
+        self.auth_server = None
+        self.client = None
+        self._labs = []
+        self.lab.clear()
+        self.account_label.setText("Not signed in to this server")
+        self.sign_out_button.setEnabled(False)
+        self.auth.pending = None
+
+    def show_account(self, server, account, labs):
+        from IDTIMS_UPbRPy.upbdb import sha256
+        self.account_token_hash = sha256(self.auth.store.get(server) or "")
+        self.auth_server, self.account, self._labs = server, account, labs
+        self.client = None
+        self.fields["url"].blockSignals(True)
+        self.fields["url"].setText(server)
+        self.fields["url"].blockSignals(False)
+        saved = auth_module.saved_connection()
+        previous = str(self.settings.value(auth_module.SETTINGS_LAB, "") or
+                       saved.get(auth_module.SETTINGS_LAB, ""))
+        self.lab.clear()
+        if len(labs) != 1:
+            self.lab.addItem("Choose a lab", None)
+        for lab in labs:
+            self.lab.addItem(lab.get("display_name") or lab.get("handle") or lab["id"], lab["id"])
+        index = self.lab.findData(previous)
+        if index >= 0:
+            self.lab.setCurrentIndex(index)
+        name = account.get("display_name") or account.get("username") or "Signed-in account"
+        warning = "" if self.auth.store.persistent else " — OS keychain unavailable; sign-in lasts only for this process"
+        self.account_label.setText(f"{name}{warning}")
+        self.sign_out_button.setEnabled(True)
+        self.settings.setValue(auth_module.SETTINGS_LAST_SERVER, server)
+        self.settings.remove("upbdb/author_id")
+        auth_module.save_connection(server, self.lab.currentData())
+        self.status.setPlainText("Signed in. Choose a lab, then load current measured ratios." if labs
+                                 else "Signed in, but this account has no visible labs. Ask a lab owner to add your account.")
+
+    def restore_account(self, _checked=False, *, after=None):
+        try:
+            server = auth_module.normalize_server(self.fields["url"].text())
+            if not self.auth.store.get(server):
+                self.account_label.setText("Not signed in. Choose Sign in to open upbdb in your browser.")
+                return
+            def loaded(result):
+                self.show_account(server, *result)
+                if after:
+                    QtCore.QTimer.singleShot(0, after)
+            self.run(lambda: (self.auth.identity(server), list(self.auth.labs(server))), loaded)
+        except (OSError, ValueError, RuntimeError) as exc:
+            self.status.setPlainText(str(exc))
+
+    def sign_in(self):
+        try:
+            server = auth_module.normalize_server(self.fields["url"].text())
+            url = self.auth.begin(server)
+            self.settings.setValue(auth_module.SETTINGS_LAST_SERVER, server)
+            auth_module.save_connection(server)
+            if not QtGui.QDesktopServices.openUrl(QtCore.QUrl(url)):
+                self.auth.pending = None
+                raise ValueError("Could not open the browser. Check your default browser, then choose Sign in again.")
+            self.status.setPlainText("Sign in on upbdb's page with ORCID, Google, GitHub or a password, then approve signing ID-TIMS Reduction in. Return here when the browser hands back to the app.")
+        except (OSError, ValueError, RuntimeError) as exc:
+            self.status.setPlainText(str(exc))
+
+    def complete_sign_in(self, link):
+        if self.worker is not None:
+            self._pending_auth_callback = link
+            return
+        def complete():
+            server, account = self.auth.complete(link)
+            return server, account, list(self.auth.labs(server))
+        def loaded(result):
+            self.show_account(*result)
+        self.run(complete, loaded)
+
+    def sign_out(self):
+        try:
+            server = auth_module.normalize_server(self.fields["url"].text())
+            self.invalidate()
+            self.account, self.auth_server, self.client = None, None, None
+            self._labs = []
+            self.lab.clear()
+            self.settings.remove(auth_module.SETTINGS_LAB)
+            auth_module.save_connection(server)
+            def done(revoked):
+                self.account_label.setText("Not signed in")
+                self.sign_out_button.setEnabled(False)
+                self.status.setPlainText("Signed out; the token was revoked and removed from this app's keychain." if revoked
+                    else "Signed out locally. upbdb could not confirm revocation; revoke the device token on upbdb when connected.")
+            self.run(lambda: self.auth.sign_out(server), done)
+        except (OSError, ValueError, RuntimeError) as exc:
+            self.status.setPlainText(str(exc))
+
     def get_client(self):
-        values = {k: field.text().strip() for k, field in self.fields.items()}
-        client = connection(values, token=self.token.text().strip())
-        for k, value in values.items():
-            if value:
-                self.settings.setValue("upbdb/" + k, value)
-        self.window._database_token = self.token.text().strip()
-        self.client = client
-        return client
+        server = auth_module.normalize_server(self.fields["url"].text())
+        token = self.auth.store.get(server)
+        lab_id = self.lab.currentData()
+        from IDTIMS_UPbRPy.upbdb import sha256
+        if (not self.account or self.auth_server != server or not token or
+                sha256(token) != self.account_token_hash):
+            raise ValueError("Sign in to this upbdb server before loading or publishing.")
+        if lab_id not in {lab["id"] for lab in self._labs}:
+            raise ValueError("Choose a lab from the signed-in account's labs.")
+        self.settings.setValue(auth_module.SETTINGS_LAST_SERVER, server)
+        self.settings.setValue(auth_module.SETTINGS_LAB, lab_id)
+        auth_module.save_connection(server, lab_id)
+        self.client = Client(server, token, lab_id=lab_id, author_id=self.account["id"],
+                             transport=self.auth.reduction_transport(server))
+        return self.client
 
     def run(self, function, success):
         if self.worker is not None:
             return
         self.invalidate()
         self.status.setPlainText("Working…")
-        for button in (self.load_button, self.preview_button, self.retry_button, self.close_button):
+        for button in (self.load_button, self.preview_button, self.retry_button, self.close_button,
+                       self.sign_in_button, self.sign_out_button, self.refresh_account_button,
+                       self.fields["url"], self.lab):
             button.setEnabled(False)
         worker = FunctionWorker(function)
         self.worker = worker
         worker.signals.succeeded.connect(success)
-        worker.signals.failed.connect(lambda message, _trace: self.status.setPlainText(message))
+        def failed(message, _trace):
+            self.status.setPlainText(message)
+            if self.auth_server and not self.auth.store.get(self.auth_server):
+                self.account, self.auth_server, self.client = None, None, None
+                self._labs = []
+                self.lab.clear()
+                self.account_label.setText("Sign-in expired or was revoked. Sign in again.")
+        worker.signals.failed.connect(failed)
         worker.signals.finished.connect(self.finished_work)
         QtCore.QThreadPool.globalInstance().start(worker)
 
     def finished_work(self):
         self.worker = None
-        for button in (self.load_button, self.preview_button, self.retry_button, self.close_button):
+        for button in (self.load_button, self.preview_button, self.retry_button, self.close_button,
+                       self.sign_in_button, self.refresh_account_button, self.fields["url"], self.lab):
             button.setEnabled(True)
+        self.sign_out_button.setEnabled(bool(self.account))
+        link = getattr(self, "_pending_auth_callback", None)
+        if link:
+            self._pending_auth_callback = None
+            QtCore.QTimer.singleShot(0, lambda: self.complete_sign_in(link))
 
     def load(self):
         try:

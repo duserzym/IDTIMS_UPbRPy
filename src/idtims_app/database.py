@@ -94,6 +94,28 @@ def _database_row(pin, scope):
     return row
 
 
+def record_input_override(session, fid, column, value):
+    """An explicit table edit records both values without changing the ratio pin."""
+    if column != "Sample Weight (mg)" or not session.database_reduction:
+        return
+    pin = session.database_reduction["pins"].get(fid)
+    if not pin:
+        return
+    original = parse_canonical(pin["ratio"]["canonical_row"], pin["ratio"]["row_hash"]).get(column)
+    if _blank(original):
+        return
+    overrides = session.database_reduction.setdefault("input_overrides", {})
+    fields = overrides.setdefault(fid, {})
+    if value is not None and float(original) == value:
+        fields.pop(column, None)
+    else:
+        fields[column] = {"value": clean(value), "database_row_value": original, "explicit": True}
+    if not fields:
+        overrides.pop(fid, None)
+    if not overrides:
+        session.database_reduction.pop("input_overrides", None)
+
+
 def apply_fraction_inputs(session, fraction_inputs=None):
     """Apply explicit supplementary values: defaults < name < UUID.
 
@@ -116,9 +138,14 @@ def apply_fraction_inputs(session, fraction_inputs=None):
     for key, block in fraction_inputs.items():
         if key != "defaults" and key not in targets and key not in skipped:
             raise ValueError(f"Fraction inputs name an unknown fraction: {key!r}.")
-        if not isinstance(block, dict) or set(block) - set(USER_INPUT_COLUMNS):
+        if not isinstance(block, dict) or set(block) - {*USER_INPUT_COLUMNS, "overrides"}:
             raise ValueError(f"{key}: supplementary inputs may contain only {', '.join(USER_INPUT_COLUMNS)}. Measured ratios, spike weight and spike identity must come from the pinned database row.")
-        if any(isinstance(v, (dict, list, bool)) for v in block.values()):
+        overrides = block.get("overrides", {})
+        if (not isinstance(overrides, dict) or set(overrides) - {"Sample Weight (mg)"} or
+                (key == "defaults" and overrides)):
+            raise ValueError(f"{key}: overrides must explicitly name Sample Weight (mg) for an individual fraction.")
+        if any(isinstance(v, (dict, list, bool)) for k, v in block.items() if k != "overrides") or any(
+                isinstance(v, (dict, list, bool)) for v in overrides.values()):
             raise ValueError(f"{key}: each fraction input must be a number, text or null.")
     changes = []
     for index, name in enumerate(session.table.fraction_ids if session.table else []):
@@ -126,17 +153,24 @@ def apply_fraction_inputs(session, fraction_inputs=None):
         row = parse_canonical(pin["ratio"]["canonical_row"], pin["ratio"]["row_hash"])
         values = {**fraction_inputs.get("defaults", {}), **fraction_inputs.get(name, {}),
                   **fraction_inputs.get(pin["ratio"]["fraction_id"], {})}
-        for column, value in values.items():
+        overrides = {**fraction_inputs.get(name, {}).get("overrides", {}),
+                     **fraction_inputs.get(pin["ratio"]["fraction_id"], {}).get("overrides", {})}
+        values.pop("overrides", None)
+        for column, value in {**values, **overrides}.items():
             if not _blank(row.get(column)):
                 # Defaults fill gaps; they never overwrite an immutable row value.
                 explicit = column in fraction_inputs.get(name, {}) or column in fraction_inputs.get(pin["ratio"]["fraction_id"], {})
+                if column in overrides:
+                    changes.append((index, column, value))
+                    continue
                 if explicit:
-                    raise ValueError(f"{name}: {column} is already pinned by the ratio row. Publish a corrected ratio revision to change it.")
+                    raise ValueError(f"{name}: {column} is already pinned by the ratio row. For sample mass use an explicit per-fraction overrides block; other fields require a corrected ratio revision.")
                 continue
             changes.append((index, column, value))
     # Parse into a private copy first to avoid partially applying a bad input file.
     candidate = copy.copy(session)
     candidate.table = copy.deepcopy(session.table)
+    candidate.database_reduction = copy.deepcopy(session.database_reduction)
     for index, column, value in changes:
         error = candidate.set_value(index, column, value)
         if error:
@@ -418,13 +452,22 @@ def _verify_inputs(session, fid, pin, scope):
     baseline = row_snapshot(expected, fid)
     # Columns carried by other fractions are empty in this row.
     editable = {k for k in USER_INPUT_COLUMNS if _blank(original.get(k))}
+    overrides = session.database_reduction.get("input_overrides", {}).get(fid, {})
+    for column, record in overrides.items():
+        if (column != "Sample Weight (mg)" or record.get("explicit") is not True or
+                record.get("database_row_value") != original.get(column) or
+                record.get("value") != actual.get(column)):
+            raise ValueError(f"{fid}: the explicit input override does not match this ratio row. Review the sample weight again.")
+        editable.add(column)
     if any(actual.get(k) != baseline.get(k) for k in (actual.keys() | baseline.keys()) - editable):
         raise ValueError(f"{fid}: database inputs were edited. Reload the pinned ratio before publishing a date.")
     derived = {"Spike Type", "Fraction UID", "Database Server"}
     if _blank(original.get("Spike")):
         derived.add("Spike")
     return {k: {"value": value, "source": "database" if k in derived else
-                "user" if k in editable else "row"}
+                "user" if k in editable else "database row" if k == "Sample Weight (mg)" else "row",
+                **({"override": True, "database_row_value": overrides[k]["database_row_value"]}
+                   if k in overrides else {})}
             for k, value in actual.items() if value is not None}
 
 

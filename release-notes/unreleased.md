@@ -1,5 +1,4 @@
-- Load current upbdb ratios by sample, batch, fraction or idtims link using bounded bulk reads.
-- Resolve tracer type from the confirmed database solution; fill missing masses in Tracer or with headless --fraction-inputs defaults/overrides.
-- Preview full-precision dates, parent differences and input sources; publish drafts or make current with conflict checks.
-- Verify spike source hashes and resume publication from an offline outbox.
-- Reuse unchanged current/latest dates and report “nothing changed”; preserve notebook APIs and numerical formulas.
+- Sign in to upbdb through its browser page, choose an account lab, and keep credentials in this app's OS keychain; sign out revokes.
+- Headless reduction uses the saved connection or automation environment; authorship follows the signed-in account.
+- Use pinned database-row sample mass; retain explicit mass corrections and input sources in previews and canonical settings.
+- Keep bulk reads, offline publication, unchanged-date reuse and notebook/numerical behavior.
