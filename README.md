@@ -437,4 +437,4 @@ mean one call per fraction.
 
 ## Licence
 
-This checkout does not declare a repository-wide licence. The bundled math renderer retains its [KaTeX MIT licence](docs/vendor/katex/LICENSE).
+ID-TIMS Reduction is released under the [MIT Licence](LICENSE). The bundled math renderer retains its own [KaTeX MIT licence](docs/vendor/katex/LICENSE).
