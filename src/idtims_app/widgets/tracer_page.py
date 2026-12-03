@@ -442,7 +442,10 @@ class TracerPage(QtWidgets.QWidget):
             self.confirm_database_button.setEnabled(any(i.kind == "unconfirmed_database_spike" for i in issues))
             from IDTIMS_UPbRPy.spike_registry import get_registry
             try:
-                selected = (self.session.table.database_registry or get_registry()).by_key(proposed)
+                registry = self.session.table.database_registry or get_registry()
+                selected = registry.by_key(proposed)
+                if registry.spikes[selected.spike_id].spike_type == "74":
+                    raise ValueError("Pb double spike type 74 cannot be used as an ID tracer.")
             except (ValueError, OSError, KeyError, TypeError):
                 table.setColumnCount(0)
                 self.tracer_source.setText(message)

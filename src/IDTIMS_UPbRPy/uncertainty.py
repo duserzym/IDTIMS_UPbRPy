@@ -65,6 +65,11 @@ def propagate(grain):
     pair("R64b", "R76b", g.R76b * (g.rho_6474_b*g.R64b_std*g.R74b_std/g.R74b - g.R64b_std**2/g.R64b))
     pair("R64b", "R86b", g.cov_86_64_b)
     pair("R64c", "R76c", g.R76c * (g.rho_6474_c*g.R64c_std*g.R74c_std/g.R74c - g.R64c_std**2/g.R64c))
+    if getattr(g, "initial_pb_full_covariance", False):
+        cov64_84 = g.rho_6484_c * g.R64c_std * g.R84c_std
+        cov74_84 = g.rho_7484_c * g.R74c_std * g.R84c_std
+        pair("R64c", "R84c", cov64_84)
+        pair("R76c", "R84c", cov74_84/g.R64c - g.R74c*cov64_84/g.R64c**2)
     # Complete missing three-ratio covariances by conditional independence.
     # This is an explicit assumption, not a recovered Tripoli measurement.
     for a,center,b in [('Pb_R46m','Pb_R65m','Pb_R76m'),

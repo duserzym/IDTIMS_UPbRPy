@@ -217,6 +217,10 @@ class UPb_grain:
     R76c_std: float = field(init=False)
     R84c: float = field(init=False)
     R84c_std: float = field(init=False)
+    # Class defaults keep legacy numeric snapshots unchanged. Full covariance
+    # assignments populate instance values only for measured or opted-in Pb.
+    rho_6484_c: float = field(init=False, default=0.0)
+    rho_7484_c: float = field(init=False, default=0.0)
 
     # sample data
     Pb206s: float = field(init=False)

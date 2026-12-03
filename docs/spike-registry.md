@@ -15,6 +15,12 @@ extra overlays. Pass `public=False` for an explicitly private-only load.
 Discovery checks `$UPB_SPIKES_DIR`, `$UPB_STANDARDS_DIR/spikes`,
 `~/UPbRPy/upb-standards/spikes`, then `~/Github/upb-standards/spikes`.
 Missing public data is normal: all six legacy calibrations are bundled.
+The loader also accepts Pb composition double spikes (`spike_type = "74"`),
+with 204Pb/206Pb/207Pb/208Pb, an empty concentrations table and uncertain Pb
+ratios. `registry.names` includes these records for composition consumers;
+`registry.tracer_names` and `known_spike_names()` exclude them from ID tracer
+choices. Both named and exact-key ID reduction reject type 74, as do database
+tracer defaults and confirmation. No Pb double-spike calibration is added here.
 A malformed or unreadable registry makes `load_spike_data` warn and fall
 back to the existing CSVs. An unresolved name also uses the CSV fallback.
 

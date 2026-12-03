@@ -291,6 +291,48 @@ jointly.
 `examples/synthetic_zircon_CA-ID-TIMS.csv`; `IDTIMS_UPbRPy.settings` keeps every
 other reduction input in one JSON round-trippable object.
 
+Initial Pb supports `explicit`, `stacey_kramers` and `measured`. On **Blanks and
+common Pb**, choose **Measured** to load compositions through the existing upbdb
+connection. The analysed sample's records come first, with the same mineral
+preferred; the default is the last leach step, or the newest record when there
+are no steps. The sample and optional mineral fields control this preference.
+Search sample names to choose a co-genetic material from another sample. Select
+several records with Cmd/Ctrl or Shift for a multivariate weighted mean; the
+page shows its MSWD and relative overdispersion. Loading and combination run in
+the background.
+
+Measured settings copy the record revision IDs, SHA-256 hashes, ratios and
+absolute 1σ covariance, together with the resolved composition. Save settings or
+a project to preserve this pin. Refresh never replaces it: **Newer revision
+available** invites an explicit selection. When offline, the last complete
+cached list for that server, lab and sign-in remains available and is labelled
+**Offline**; pinned values also work without any server connection. A first
+load requires a successful connection through **File → Database connection**.
+
+The measured covariance supplies all three 1σ errors and correlations, including
+207/204–208/204. **Extra independent uncertainty** is an optional relative 1σ
+percentage, added in quadrature to each ratio's error without adding covariance;
+the resulting correlations decrease accordingly. Only common Pb above the
+procedural blank uses this composition. The lab blank retains its own ratios.
+
+For notebook use, `CommonPb.from_pin(pin_records(records))` builds the measured
+settings from upbdb records (`IDTIMS_UPbRPy.common_pb`). `ratios()` preserves its
+historical three-ratio tuple; `ratios(with_uncertainty=True)` or `as_dict()` also
+returns relative 1σ percentages and all three correlations for reduction.
+`combine_multivariate(values, covariances)` implements the shared D.2 Gaussian
+model with one relative overdispersion term, no rejection, covariance of the
+mean at the optimum, and MSWD at zero dispersion with `3(n−1)` degrees of
+freedom. One record retains its exact covariance, zero dispersion and null MSWD.
+
+Old explicit and Stacey–Kramers settings retain their previous JSON shape and
+numerical behavior. `rho_7484_c` defaults to zero and is omitted from legacy
+serialization. Their historical propagation omitted links to initial 208/204;
+supplying a nonzero third correlation enables the complete three-ratio
+covariance. Measured settings always use complete covariance, even when that
+third correlation is zero. Pb double spikes of type `74` can be read by the
+registry for composition measurements and are excluded from ID tracer choices
+and reduction.
+
 ```python
 import json
 from IDTIMS_UPbRPy import load_grains

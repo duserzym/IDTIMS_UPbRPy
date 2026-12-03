@@ -174,7 +174,8 @@ def test_real_public_z9b_uncertainty_uses_sheet_cross_ratios(public_registry):
 def test_all_private_and_legacy_compositions_are_unchanged():
     registry = spike_registry.load_registry(public=False)
     frames = [(v.key, spike_registry.to_legacy_frame(v))
-              for spike in registry.spikes.values() for v in spike.versions]
+              for spike in registry.spikes.values() if spike.spike_type != '74'  # Pb double spikes are not ID tracers
+              for v in spike.versions]
     frames.extend((f'{name} {version}', pd.read_csv(ROOT / 'src/IDTIMS_UPbRPy/spike_compositions' / filename,
                                                   index_col=0))
                   for name, versions in SPIKES.items() for version, filename in versions.items())

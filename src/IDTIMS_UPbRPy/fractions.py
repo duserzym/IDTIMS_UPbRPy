@@ -369,7 +369,10 @@ class FractionTable:
             if _empty(key) or not key or not _empty(row.get("Spike")):
                 continue
             try:
-                selected = (self.database_registry or get_registry()).by_key(key)
+                registry = self.database_registry or get_registry()
+                selected = registry.by_key(key)
+                if registry.spikes[selected.spike_id].spike_type == "74":
+                    continue
             except (ValueError, OSError, KeyError, TypeError):
                 continue
             self._set(fid, "Spike", selected.spike_id)
@@ -400,6 +403,9 @@ class FractionTable:
             message = f"Database spike {key} is not in this app's spike registry; choose a tracer."
         else:
             spike = registry.spikes[selected.spike_id]
+            if spike.spike_type == "74":
+                return [FractionIssue(fid, "database_spike",
+                        "Pb double spike type 74 cannot be used as an ID tracer.", columns)]
             try:
                 frame = to_legacy_frame(selected).loc[["value", "uncertainty"]].apply(pd.to_numeric, errors="coerce")
                 complete_tracer(frame, key, key=key)
@@ -575,7 +581,7 @@ class FractionTable:
             out.append(FractionIssue(fid, "invalid_value",
                        f"{fid}: Collector must be F (Faraday) or D (Daly) "
                        f"(got {row['Collector']!r}).", ("Collector",)))
-        known = known_spike_names() | (self.database_registry.names if self.database_registry else set())
+        known = known_spike_names() | (self.database_registry.tracer_names if self.database_registry else set())
         if has("Spike") and row["Spike"] not in known:
             out.append(FractionIssue(fid, "invalid_value",
                        f"{fid}: unknown tracer {row['Spike']!r}; known tracers are "

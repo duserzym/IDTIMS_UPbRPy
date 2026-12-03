@@ -250,6 +250,8 @@ def document_registry(pins):
         row = parse_canonical(pin["ratio"]["canonical_row"], pin["ratio"]["row_hash"])
         version = pin["spike"]
         solution = pin["solution"]
+        if str(solution["spike_type"]) == "74":
+            raise ValueError("Pb double spike type 74 cannot be used as an ID tracer.")
         if version["solution_id"] != solution["id"] or version["registry_id"] != solution["registry_id"]:
             raise ValueError("The database spike solution does not match its pinned version.")
         sid, sub, number = version["registry_id"], version["subfraction"], version["version"]
@@ -318,6 +320,7 @@ def revision_state(summary):
 
 def overview_state(fraction):
     return {"fraction_id": fraction["fraction_id"], "name": fraction["name"],
+            **{k: fraction[k] for k in ("sample_id", "sample_name", "mineral") if k in fraction},
             **{k: revision_state(fraction.get(k)) for k in
                ("current_ratio", "latest_ratio", "current_date", "latest_date")},
             **{k: fraction.get(k) for k in

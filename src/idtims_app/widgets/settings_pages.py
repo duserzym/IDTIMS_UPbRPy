@@ -13,6 +13,7 @@ from PySide6 import QtCore, QtWidgets
 
 from IDTIMS_UPbRPy.settings import decay_constants
 from idtims_app.ui.theme import active_theme, theme_color
+from idtims_app.widgets.measured_pb import MeasuredPbPicker
 from idtims_app.widgets.forms import (SettingsGrid, SettingsPage, card, fit_table_height,
                                       format_number, note_label, read_only_table, table_item)
 
@@ -155,15 +156,18 @@ class BlanksPage(SettingsPage):
         frame, layout = card("Initial common Pb · project")
         self.sk_radio = QtWidgets.QRadioButton("Stacey-Kramers (1975) at an age")
         self.explicit_radio = QtWidgets.QRadioButton("Explicit ratios")
+        self.measured_radio = QtWidgets.QRadioButton("Measured")
         self.model_group = QtWidgets.QButtonGroup(self)
         radios = QtWidgets.QHBoxLayout()
         radios.setSpacing(16)
-        for button in (self.explicit_radio, self.sk_radio):
+        for button in (self.explicit_radio, self.sk_radio, self.measured_radio):
             self.model_group.addButton(button)
             radios.addWidget(button)
         radios.addStretch(1)
         layout.addLayout(radios)
-        self.sk_radio.toggled.connect(self._model_toggled)
+        for button, model in ((self.explicit_radio, "explicit"), (self.sk_radio, "stacey_kramers"),
+                              (self.measured_radio, "measured")):
+            button.toggled.connect(lambda checked, m=model: self._model_toggled(m) if checked else None)
         grid = SettingsGrid(self, ["", "Value", "", "± 1σ %"])
         self.age_field = n("common_pb", "age_Ga", "Stacey-Kramers age (Ga)")
         grid.add("Age (Ga)", self.age_field)
@@ -190,7 +194,20 @@ class BlanksPage(SettingsPage):
                                 "Initial Pb correlation 206/204 vs 207/204"))
         grid.add("ρ 6/4–8/4", n("common_pb", "rho_6484_c",
                                 "Initial Pb correlation 206/204 vs 208/204"))
-        layout.addLayout(grid.layout)
+        grid.add("ρ 7/4–8/4", n("common_pb", "rho_7484_c",
+                                "Initial Pb correlation 207/204 vs 208/204"))
+        self.manual_composition = QtWidgets.QWidget()
+        self.manual_composition.setLayout(grid.layout)
+        layout.addWidget(self.manual_composition)
+        self.measured_picker = MeasuredPbPicker(session, self)
+        self.measured_picker.changed.connect(self._after_edit)
+        layout.addWidget(self.measured_picker)
+        self.measured_extra = QtWidgets.QWidget()
+        extra = SettingsGrid(self, ["", "1σ %", "", ""])
+        extra.add("Extra independent uncertainty", n("common_pb", "extra_rel_1s_pct",
+                  "Extra measured Pb uncertainty (%)"))
+        self.measured_extra.setLayout(extra.layout)
+        layout.addWidget(self.measured_extra)
         self.model_note = note_label()
         layout.addWidget(self.model_note)
         layout.addStretch(1)
@@ -211,13 +228,16 @@ class BlanksPage(SettingsPage):
                 field.setProperty("referenceValue", True)
         self.refresh()
 
-    def _model_toggled(self, sk):
-        model = "stacey_kramers" if sk else "explicit"
+    def _model_toggled(self, model):
         if self.session.settings.common_pb.model != model:
             self.session.settings.common_pb.model = model
             self.session.settings_edited()
             self.refresh()
             self.changed.emit()
+            if model == "measured":
+                self.measured_picker.render()
+                if not self.measured_picker.attempted:
+                    self.measured_picker.load()
 
     def complete_text(self):
         return "Blank and initial Pb settings are valid."
@@ -225,10 +245,16 @@ class BlanksPage(SettingsPage):
     def refresh_extra(self):
         common = self.session.settings.common_pb
         sk = common.model == "stacey_kramers"
-        for button, on in ((self.sk_radio, sk), (self.explicit_radio, common.model == "explicit")):
+        for button, on in ((self.sk_radio, sk), (self.explicit_radio, common.model == "explicit"),
+                           (self.measured_radio, common.model == "measured")):
             button.blockSignals(True)
             button.setChecked(on)
             button.blockSignals(False)
+        measured = common.model == "measured"
+        self.manual_composition.setVisible(not measured)
+        self.measured_picker.setVisible(measured)
+        self.measured_extra.setVisible(measured)
+        self.measured_picker.refresh()
         self.age_field.setEnabled(sk)
         ratios = None
         if sk:
@@ -243,7 +269,10 @@ class BlanksPage(SettingsPage):
             if ratios:
                 self.sk_labels[ratio].setToolTip(f"{format_number(ratios[index])} from "
                                                  f"Stacey-Kramers at {common.age_Ga} Ga")
-        if sk:
+        if measured:
+            self.model_note.setText("Only common Pb in excess of the laboratory blank uses this composition. "
+                                    + " ".join(self.unmatched_problems))
+        elif sk:
             self.model_note.setText("Ratios from utils.SK75 at the age above; the 1σ % and ρ "
                                     "are yours.")
         else:

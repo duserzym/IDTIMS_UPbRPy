@@ -80,7 +80,7 @@ Sources followed (the methods are re-implemented, not translated line by line):
 | UO2 oxide correction | None (expects corrected ratios) | None in the sheet; done by Tripoli ("238/235 oxide R18 0.00205") | In reduction, from r18O/16O |
 | Pb blank IC | Fixed ratios ± with ρ 6/4–7/4 and 6/4–8/4 | Same | Blank IC model with three ρ |
 | Common Pb split | All blank if 204Pb ≤ blank 204Pb; otherwise lab blank + initial Pb | Same rule | Same rule (zircon flag) |
-| Initial Pb model | Stacey-Kramers (`utils.SK75`) or user ratios | SK calculator at an estimated age | SK at estimated date, not iterated |
+| Initial Pb model | Stacey-Kramers (`utils.SK75`), user ratios or pinned measured composition | SK calculator or upbdb measured-composition picker | SK at estimated date, not iterated; measured values stay pinned |
 | U blank | Mass ± % in pg, natural composition | Same | Mass + r238/235b |
 | 230Th disequilibrium | D(Th/U) or Th/U magma (from 208Pb*), long-time approximation | Th/U magma, [230Th/238U] | Th/U magma, Newton solve |
 | 231Pa | None | None | [231Pa/235U] activity ratio |
@@ -234,7 +234,7 @@ There is one main column per step and an inspector on the right.
 4. **Blanks and common Pb.**
    - Pb blank: mass in pg ± %, composition 6/4, 7/4 and 8/4 ± %, and two ρ.
    - U blank: mass in pg ± %.
-   - Initial Pb: Stacey-Kramers at an estimated age (`utils.SK75`), or user ratios ± %, ρ.
+   - Initial Pb: Stacey-Kramers at an estimated age (`utils.SK75`), user ratios ± %, ρ, or **Measured** from upbdb. Measured pins retain revision IDs, hashes, values and 3 × 3 absolute 1σ covariance. Multi-select resolves a multivariate weighted mean with MSWD and relative overdispersion; optional extra independent 1σ % increases each variance. Same-sample/mineral preferences and last-leach defaults reduce routine selection. New revisions require an explicit choice; a labelled last-complete-list cache works offline. The procedural blank keeps its separate composition. See the README settings section for legacy covariance compatibility.
    - The rule used per fraction ("all blank" or "blank + initial") is shown after reduction.
 5. **Th correction.** None, D(Th/U) ± with Th/U magma, or Th/U magma ± (from 208Pb*). The λ230 in
    use is shown.

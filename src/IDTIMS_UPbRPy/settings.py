@@ -21,8 +21,13 @@ Example::
 from __future__ import annotations
 
 import math
+import copy
 from dataclasses import asdict, dataclass, field, fields
 from types import MappingProxyType
+
+import numpy as np
+
+from .common_pb import composition, validate_pin
 
 from . import constants
 from .utils import SK75
@@ -139,11 +144,13 @@ class LabBlanks:
 
 @dataclass
 class CommonPb:
-    """Initial common Pb: explicit ratios, or Stacey-Kramers (1975) at an age.
+    """Initial common Pb: explicit, Stacey-Kramers (1975), or pinned measured Pb.
 
     `model` is 'explicit' (use R64c, R74c, R84c) or 'stacey_kramers' (ratios
     from `utils.SK75(age_Ga)`; R64c/R74c/R84c are then ignored). Relative
-    errors (1σ %) and correlations are always supplied by the user.
+    errors (1σ %) and correlations for these two models are user supplied.
+    'measured' resolves ratios, errors and all three correlations from the
+    contract C pin; independent extra 1σ % is added to its covariance diagonal.
     """
     model: str = "explicit"
     R64c: float | None = None
@@ -155,9 +162,43 @@ class CommonPb:
     R84c_std_rel: float = 0.0
     rho_6474_c: float = 0.0
     rho_6484_c: float = 0.0
+    rho_7484_c: float = 0.0
+    source: str = "measured"
+    records: list = field(default_factory=list)
+    combine: str = "single"
+    resolved: dict = field(default_factory=dict)
+    extra_rel_1s_pct: float = 0.0
 
-    def ratios(self):
-        """(206/204, 207/204, 208/204) of the initial Pb in use."""
+    def pinned(self):
+        """An independent contract C snapshot, suitable for publication."""
+        return copy.deepcopy({k: getattr(self, k) for k in
+                              ("source", "records", "combine", "resolved", "extra_rel_1s_pct")})
+
+    @classmethod
+    def from_pin(cls, pin):
+        validate_pin(pin)
+        return cls(model="measured", **copy.deepcopy(pin))
+
+    def serialized(self):
+        """Preserve the historical JSON shape when new fields are unused."""
+        out = asdict(self)
+        if self.model != "measured":
+            for key in ("source", "records", "combine", "resolved", "extra_rel_1s_pct"):
+                out.pop(key)
+        if self.rho_7484_c == 0.:
+            out.pop("rho_7484_c")
+        return out
+
+    def ratios(self, *, with_uncertainty=False):
+        """Ratios in use; optionally include relative 1σ and all three ρ.
+
+        The historical three-value tuple remains the default. With uncertainty,
+        return the reduction dictionary (same as :meth:`as_dict`).
+        """
+        if with_uncertainty:
+            return self.as_dict()
+        if self.model == "measured":
+            return tuple(float(self.resolved[k]) for k in ("r64", "r74", "r84"))
         if self.model == "stacey_kramers":
             return tuple(float(r) for r in SK75(self.age_Ga))
         return self.R64c, self.R74c, self.R84c
@@ -172,8 +213,14 @@ class CommonPb:
             _check(out, "Stacey-Kramers age (Ga)", self.age_Ga, nonnegative=True)
             if _number(self.age_Ga) and self.age_Ga > 4.57:
                 out.append(f"Stacey-Kramers age must be at most 4.57 Ga (got {self.age_Ga!r}).")
+        elif self.model == "measured":
+            try:
+                validate_pin(self.pinned())
+            except (ValueError, TypeError) as exc:
+                out.append(str(exc))
+            return out
         else:
-            out.append(f"Initial Pb model must be 'explicit' or 'stacey_kramers' "
+            out.append(f"Initial Pb model must be 'explicit', 'stacey_kramers' or 'measured' "
                        f"(got {self.model!r}).")
         for ratio, label in (("R64c", "206Pb/204Pb"), ("R74c", "207Pb/204Pb"),
                              ("R84c", "208Pb/204Pb")):
@@ -181,15 +228,36 @@ class CommonPb:
                    nonnegative=True)
         _check(out, "Initial Pb correlation 206/204 vs 207/204", self.rho_6474_c, rho=True)
         _check(out, "Initial Pb correlation 206/204 vs 208/204", self.rho_6484_c, rho=True)
+        _check(out, "Initial Pb correlation 207/204 vs 208/204", self.rho_7484_c, rho=True)
+        correlations = (self.rho_6474_c, self.rho_6484_c, self.rho_7484_c)
+        if self.rho_7484_c != 0. and all(_number(v) and math.isfinite(v) for v in correlations):
+            a, b, c = correlations
+            if np.linalg.eigvalsh([[1., a, b], [a, 1., c], [b, c, 1.]]).min() < -1e-12:
+                out.append("Initial Pb correlations must form a positive semidefinite matrix.")
         return out
 
     def as_dict(self):
         """The `Pbc` dictionary `load_grains` takes."""
         r64, r74, r84 = self.ratios()
-        return dict(R64c=r64, R64c_std_rel=self.R64c_std_rel,
+        if self.model == "measured":
+            validate_pin(self.pinned())
+            r, cov = composition(self.resolved)
+            cov = cov + np.diag((r * self.extra_rel_1s_pct / 100)**2)
+            std = np.sqrt(np.diag(cov))
+            rho = cov / np.outer(std, std)
+            return dict(R64c=r64, R74c=r74, R84c=r84,
+                        R64c_std_rel=float(std[0]/r64*100),
+                        R74c_std_rel=float(std[1]/r74*100),
+                        R84c_std_rel=float(std[2]/r84*100),
+                        rho_6474_c=float(rho[0, 1]), rho_6484_c=float(rho[0, 2]),
+                        rho_7484_c=float(rho[1, 2]), initial_pb_full_covariance=True)
+        out = dict(R64c=r64, R64c_std_rel=self.R64c_std_rel,
                     R74c=r74, R74c_std_rel=self.R74c_std_rel,
                     R84c=r84, R84c_std_rel=self.R84c_std_rel,
                     rho_6474_c=self.rho_6474_c, rho_6484_c=self.rho_6484_c)
+        if self.rho_7484_c != 0.:
+            out["rho_7484_c"] = self.rho_7484_c
+        return out
 
 
 @dataclass
@@ -305,7 +373,7 @@ class ReductionSettings:
         return {"format": FORMAT, "version": VERSION,
                 "fractionation": asdict(self.fractionation),
                 "lab_blanks": asdict(self.lab_blanks),
-                "common_pb": asdict(self.common_pb),
+                "common_pb": self.common_pb.serialized(),
                 "th_correction": asdict(self.th_correction),
                 "spike_version": self.spike_version,
                 "strict_covariance": self.strict_covariance}

@@ -29,6 +29,8 @@ def load_spike_data(spike_name: str, version: str | None = None,
         registry = get_registry()
         selected = registry.by_key(spike_key)
         spike = registry.spikes[selected.spike_id]
+        if spike.spike_type == "74":
+            raise ValueError("Pb double spike type 74 is for composition measurements, not ID-TIMS tracers.")
         names = {spike.id, spike.name, *spike.aliases,
                  *(n for v in spike.versions for n, _ in v.legacy)}
         if spike_name not in names:
@@ -41,7 +43,10 @@ def load_spike_data(spike_name: str, version: str | None = None,
                       RuntimeWarning, stacklevel=2)
     else:
         if spike_name in registry.names:
-            return to_legacy_frame(registry.resolve(spike_name, version))
+            selected = registry.resolve(spike_name, version)
+            if registry.spikes[selected.spike_id].spike_type == "74":
+                raise ValueError("Pb double spike type 74 is for composition measurements, not ID-TIMS tracers.")
+            return to_legacy_frame(selected)
     if version is None:
         version = "v3" if spike_name == "ET2535" else "v1"
     try:
@@ -147,6 +152,13 @@ def assign_initial_Pb_composition(UPb_grain, Pbc):
     UPb_grain.R84c = Pbc['R84c']
     UPb_grain.R84c_std = Pbc['R84c'] * Pbc['R84c_std_rel'] / 100
     UPb_grain.rho_6474_c = Pbc['rho_6474_c']
+    # Legacy reductions omitted both links to 208/204. Keep those saved results
+    # exact unless full covariance is requested (always for measured Pb).
+    UPb_grain.initial_pb_full_covariance = (Pbc.get('initial_pb_full_covariance', False)
+                                           or Pbc.get('rho_7484_c', 0.0) != 0.0)
+    if UPb_grain.initial_pb_full_covariance:
+        UPb_grain.rho_6484_c = Pbc.get('rho_6484_c', 0.0)
+        UPb_grain.rho_7484_c = Pbc.get('rho_7484_c', 0.0)
     UPb_grain._initial_Pb_composition = {name: getattr(UPb_grain, name) for name in
         ('R64c', 'R74c', 'R84c', 'R76c', 'R64c_std', 'R74c_std', 'R84c_std', 'R76c_std')}
 

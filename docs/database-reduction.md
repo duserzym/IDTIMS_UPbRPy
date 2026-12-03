@@ -254,6 +254,21 @@ For an explicit correction to a pinned mass (synthetic example):
 
 `overrides` is allowed only for individual fractions and only for sample mass;
 it cannot be hidden inside `defaults`. GUI table edits record the same override.
+Measured initial Pb is selected on **Blanks and common Pb → Measured**, using
+the same upbdb sign-in and `GET /v1/tims/pb-compositions`. All keyset pages are
+read before the cache is replaced. Offline reads use the last complete list
+bound to the same server, lab and sign-in; authentication errors require signing
+in again. Select multiple records for the multivariate mean and inspect the
+displayed MSWD and overdispersion. A newer revision notice never changes the
+saved pin automatically.
+
+Date publication includes `common_pb.model = "measured"`, `source`, `records`,
+`combine`, `resolved` and `extra_rel_1s_pct` in the canonical settings already
+sent with each date. Each record copies its revision ID, content hash, label,
+sample ID, three ratios and covariance. The resolved values and uncertainty
+therefore stay reproducible after a source revision is superseded. The settings
+hash covers the entire pin. Only Pb in excess of the lab blank uses it.
+
 Canonical settings retain `database_row_value` exactly as received alongside the
 new numerical value, so the correction is reviewable and changes the revision.
 

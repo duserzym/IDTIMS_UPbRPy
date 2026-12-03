@@ -90,6 +90,13 @@ class Registry:
                 for name in (spike.id, spike.name, *spike.aliases,
                              *(name for v in spike.versions for name, _ in v.legacy))}
 
+    @property
+    def tracer_names(self):
+        """ID tracer identities; Pb composition double spikes are never tracers."""
+        return {name for spike in self.spikes.values() if spike.spike_type != "74"
+                for name in (spike.id, spike.name, *spike.aliases,
+                             *(name for v in spike.versions for name, _ in v.legacy))}
+
     def resolve(self, name, version=None, subfraction=None):
         spikes = [s for s in self.spikes.values()
                   if name in (s.id, s.name, *s.aliases) or
@@ -264,6 +271,6 @@ def using_registry(registry):
 def known_spike_names():
     from .spikes import SPIKES
     try:
-        return set(SPIKES) | get_registry().names
+        return set(SPIKES) | get_registry().tracer_names
     except (OSError, ValueError, TypeError, KeyError):
         return set(SPIKES)

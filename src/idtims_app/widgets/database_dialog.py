@@ -95,6 +95,7 @@ class DatabaseDialog(QtWidgets.QDialog):
         self.uid.textChanged.connect(self.invalidate)
         self.fields["url"].textChanged.connect(self.server_changed)
         self.lab.currentIndexChanged.connect(self.invalidate)
+        self.lab.currentIndexChanged.connect(self.remember_lab)
         self.sign_in_button.clicked.connect(self.sign_in)
         self.sign_out_button.clicked.connect(self.sign_out)
         self.refresh_account_button.clicked.connect(self.restore_account)
@@ -228,6 +229,16 @@ class DatabaseDialog(QtWidgets.QDialog):
         self.client = Client(server, token, lab_id=lab_id, author_id=self.account["id"],
                              transport=self.auth.reduction_transport(server))
         return self.client
+
+    def remember_lab(self, *_):
+        """Let other read-only pickers reuse a lab choice without loading ratios."""
+        lab_id = self.lab.currentData()
+        if (self.account and self.auth_server and
+                lab_id in {lab["id"] for lab in self._labs}):
+            try:
+                self.get_client()  # validates the existing account/token binding; no request
+            except (OSError, ValueError, RuntimeError) as exc:
+                self.status.setPlainText(str(exc))
 
     def run(self, function, success):
         if self.worker is not None:

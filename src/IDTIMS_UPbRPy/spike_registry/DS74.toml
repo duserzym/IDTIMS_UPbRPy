@@ -1,0 +1,32 @@
+format_version = 1
+
+[spike]
+id = "BSU-DS74"
+name = "BSU DS74"
+aliases = ["DS74", "BSU_DS74", "BSUDS74"]
+spike_type = "74"
+isotopes = ["204Pb", "206Pb", "207Pb", "208Pb"]
+description = "207Pb-204Pb Pb double spike for Pb isotope composition (measured common Pb)."
+visibility = "private"
+
+[[spike.subfractions]]
+id = "master"
+name = "Master"
+
+[[spike.versions]]
+subfraction = "master"
+version = "atona-2024-01-16"
+status = "current"
+source = "matlab_calibration"
+locator = "BSU_DS74_ATONA_CAL.mat, struct spike_comp (ratios and percent standard errors, 1 sigma)"
+notes = "ATONA calibration loaded by DS74_getspike.m; replaced an earlier BSU_DS74 calibration. Composition only: no concentration is given or needed."
+
+[spike.versions.concentrations]
+
+[spike.versions.ratios]
+"206Pb/204Pb" = { value = 0.024268078229449697, uncertainty = 0.0020614962833481703, uncertainty_type = "1sd_rel_pct" }
+"207Pb/204Pb" = { value = 0.8441553564313611, uncertainty = 0.00024120487261765225, uncertainty_type = "1sd_rel_pct" }
+"208Pb/204Pb" = { value = 0.04324398999439891, uncertainty = 0.0023567758429924707, uncertainty_type = "1sd_rel_pct" }
+"206Pb/208Pb" = { value = 0.5611896190997864, uncertainty = 0.000516880716381778, uncertainty_type = "1sd_rel_pct" }
+"207Pb/208Pb" = { value = 19.520755755969585, uncertainty = 0.0022299371589429447, uncertainty_type = "1sd_rel_pct" }
+"206Pb/207Pb" = { value = 0.028748355422775335, uncertainty = 0.001951259667928368, uncertainty_type = "1sd_rel_pct" }

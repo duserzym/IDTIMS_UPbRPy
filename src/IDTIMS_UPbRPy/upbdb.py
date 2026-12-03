@@ -238,6 +238,32 @@ class Client:
                                   sample_id=uuid_text(sample_id) if sample_id else None,
                                   batch_id=uuid_text(batch_id) if batch_id else None)
 
+    def pb_compositions(self, **filters):
+        """Current immutable composition records, following contract B keyset pages."""
+        if set(filters) - {"sample_id", "sample", "mineral", "material", "lab_id"}:
+            raise ValueError("Unknown measured Pb composition filter.")
+        params = {**filters, "limit": 100, "include_superseded": "false"}
+        seen = set()
+        while True:
+            reply = self.request("GET", "/v1/tims/pb-compositions", params=params)
+            if not isinstance(reply.body, list):
+                raise ValueError("upbdb composition list must be an array.")
+            yield from reply.body
+            cursor = {k.lower(): v for k, v in reply.headers.items()}.get("x-next-cursor")
+            if not cursor:
+                return
+            if cursor in seen:
+                raise ValueError("upbdb repeated a composition paging cursor.")
+            seen.add(cursor)
+            params["after"] = cursor
+
+    def pb_composition(self, revision_id):
+        revision_id = uuid_text(revision_id)
+        result = self.request("GET", "/v1/tims/pb-compositions/" + revision_id).body
+        if not isinstance(result, dict) or result.get("revision_id") != revision_id:
+            raise ValueError("upbdb returned a different measured Pb revision.")
+        return result
+
     @staticmethod
     def _verify_detail(result, kind, revision_id):
         if result["id"] != revision_id:
