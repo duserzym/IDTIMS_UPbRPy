@@ -1,26 +1,30 @@
-# U–Pb, derived
+# ID-TIMS Reduction manual
 
-Static documentation for the supported 535 reduction model. Open `index.html`
-directly or serve this directory with Python's HTTP server. No npm installation,
-build, network connection, analytics, or external fonts are required.
+The existing static derivation (`index.html`, `chapters.js`, `app.js`, `style.css`)
+is retained. `guide.html` adds installation, app workflow, current measured initial
+common Pb, the 74–84 correlation and DS74 registry scope. The derivation remains
+the 535 first-order model and uses source excerpts pinned to the current documented revision.
 
-- `chapters.js`: derivations, complete partial derivative tables, paper comparisons.
-- `app.js`: rendering, chapter navigation, covariance illustration, printing.
-- `source-map.js`: generated source excerpts with revision-pinned GitHub links.
-- `vendor/katex`: KaTeX 0.16.11, including its MIT license and local fonts.
+Build and validate with `python3 scripts/docs_site.py`. Output is ignored
+`build/site/`; open `build/site/index.html` directly. Local KaTeX 0.16.11 and its
+fonts keep the manual usable offline. Internal research notes are not published.
 
-From the repository root, refresh source excerpts with
-`python3 tools/build_derivation_sources.py` and verify the analytical rows with
-`python3 tools/verify_derivation.py`. All source changes should be committed before
-regenerating links for a published site so that the linked revision exists on
-GitHub. The generator records the current HEAD, while snippets use the local
-files. Review the mathematical prose when the model changes; source regeneration
-does not rewrite the derivation.
+`.github/workflows/pages.yml` publishes the validated artifact via manual dispatch
+only. The owner must first set **Settings → Pages → Source → GitHub Actions**.
+No branch publishing or automatic push/tag trigger is used.
 
-For GitHub Pages, publish the branch's `/docs` folder. `.nojekyll` permits direct
-static serving. All asset paths are relative, so a repository subpath works.
+Refresh source excerpts only when publishing the matching committed code:
+`python3 tools/build_derivation_sources.py`. Verify analytical rows with
+`.venv/bin/python tools/verify_derivation.py`; source regeneration does not rewrite
+the mathematical prose. The primary paper is linked rather than redistributed.
 
-The reference PDF is deliberately not copied into this site. The paper's DOI,
-equation numbers, verified algebraic corrections, and model differences are
-recorded in the walkthrough. The ellipse is an illustrative unit Mahalanobis
-contour, not a grain covariance result or a 68% joint confidence contour.
+Refresh current app screenshots with:
+
+```sh
+env -u PYTHONPATH QT_QPA_PLATFORM=offscreen .venv/bin/python scripts/docs_screenshots.py
+```
+
+Only `tests/data/synthetic_template_2535_oxide.csv` and its bundled settings are
+used. The current source app renders 1440×900 light/dark WebP images with isolated
+temporary settings and autosave paths. Existing screenshots still referenced by
+other developer notes are retained.

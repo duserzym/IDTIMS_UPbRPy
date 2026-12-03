@@ -1,4 +1,75 @@
-# IDTIMS_UPbRPy
+<p align="center"><img src="src/idtims_app/assets/app_icon.svg" width="112" alt=""></p>
+<h1 align="center">ID-TIMS Reduction</h1>
+<p align="center">From measured TIMS ratios to checked U–Pb dates, with the derivation beside you</p>
+<p align="center">
+  <a href="https://github.com/duserzym/IDTIMS_UPbRPy/releases/latest">Download</a> ·
+  <a href="https://duserzym.github.io/IDTIMS_UPbRPy/">Manual</a> ·
+  <a href="https://github.com/duserzym/upblab">UPb Lab</a> ·
+  <a href="https://github.com/duserzym/grainatlas">GrainAtlas</a> ·
+  <a href="https://github.com/duserzym/UPbRPy">UPbRPy</a>
+</p>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/review-1440x900-dark.webp">
+  <img src="docs/screenshots/review-1440x900-light.webp" width="100%" alt="Concordia and dates from synthetic ET2535 measurements">
+</picture>
+
+ID-TIMS Reduction applies isotope dilution, tracer and blank subtraction, common
+Pb and Th corrections to measured Pb and U ratios. Review dates and concordia
+plots, save the full reduction settings, and export results from the desktop app
+or use the same Python engine in a notebook.
+
+The manual covers **0.3.0 plus the current measured initial-Pb additions**:
+measured composition pins, the 207/204–208/204 correlation and DS74 registry support.
+Screenshots use the synthetic ET2535 fixture; deliberately inconsistent fractions
+remain flagged while valid fractions reduce in strict mode.
+
+## Features
+
+### Check inputs and tracer choices
+
+Import fraction CSVs or versioned database ratios. Confirm tracer versions,
+weights, oxide settings and missing measurements before reduction.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/tracer-1440x900-dark.webp">
+  <img src="docs/screenshots/tracer-1440x900-light.webp" width="100%" alt="Tracer choices for synthetic fractions">
+</picture>
+
+### Keep blank and initial Pb explicit
+
+Review blank and initial common-Pb assumptions together. Measured initial Pb
+loads compositions through upbdb, stores revision IDs and covariance in the saved
+settings, and supports offline reuse of pinned values. DS74 is for composition
+measurements and is excluded from isotope-dilution tracer choices.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/common-pb-1440x900-dark.webp">
+  <img src="docs/screenshots/common-pb-1440x900-light.webp" width="100%" alt="Blank and common-Pb controls with synthetic fraction settings">
+</picture>
+
+### Review dates and preserve provenance
+
+Inspect concordia, dates, quality flags and exclusions. The manual keeps the
+[existing derivation](https://duserzym.github.io/IDTIMS_UPbRPy/#overview) alongside
+[the app guide](https://duserzym.github.io/IDTIMS_UPbRPy/guide.html), including the
+limits of the propagated uncertainty model. Optional database publication uses
+an explicit preview and an offline outbox.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/import-1440x900-dark.webp">
+  <img src="docs/screenshots/import-1440x900-light.webp" width="100%" alt="Synthetic fraction inputs and validation status">
+</picture>
+
+## Install
+
+Download [ID-TIMS Reduction for macOS Apple silicon](https://github.com/duserzym/IDTIMS_UPbRPy/releases/latest),
+unpack the ZIP and move the app to Applications. The latest tagged release is
+[0.3.0](https://github.com/duserzym/IDTIMS_UPbRPy/releases/download/v0.3.0/ID-TIMS-Reduction-0.3.0-macOS-arm64.zip).
+If macOS blocks first launch, use **System Settings → Privacy & Security → Open Anyway**.
+The toolbar update button checks releases and the version chip opens update details.
+
+## Python and development
 
 Isotope dilution–thermal ionization mass spectrometry U–Pb data reduction in
 Python. Installable with Python 3.10 or newer:
@@ -60,10 +131,9 @@ python3 tools/verify_derivation.py
 ```
 
 Source links use the repository revision captured by the generator. Embedded
-excerpts remain available offline. To host with GitHub Pages after committing
-and pushing, choose **Deploy from a branch**, select the desired branch and
-its `/docs` directory in the repository's Pages settings. No build step is
-needed. The website documents the current model's uncertainty limitations;
+excerpts remain available offline. Pages publication uses the manually dispatched
+`.github/workflows/pages.yml` after the owner selects **GitHub Actions** as the
+Pages source. `python3 scripts/docs_site.py` builds and checks the static site. The website documents the current model's uncertainty limitations;
 it does not change the Python reduction algorithm.
 
 ## Dates from reduced isotope ratios
@@ -101,7 +171,7 @@ z1/z6 impossible linked errors, while z2–z5 pass strict reduction. The 535
 fixture exercises both collectors and the
 legacy tracer's diagnostic covariance substitutions. Frozen expected values are
 regenerated with the package; tests retain their original numeric tolerances.
-Historical documentation screenshots are retained as visual references.
+The app screenshots above are refreshed from the current source and synthetic fixtures.
 
 ## Reduction from measurements
 
@@ -364,3 +434,7 @@ Correlations are applied for pairs among 206Pb/205Pb, 208Pb/205Pb,
 are listed by `table.issues()` and left to the engine's documented assumption.
 `load_grains` takes one `covariance_overrides` dict, so per-fraction overrides
 mean one call per fraction.
+
+## Licence
+
+This checkout does not declare a repository-wide licence. The bundled math renderer retains its [KaTeX MIT licence](docs/vendor/katex/LICENSE).
