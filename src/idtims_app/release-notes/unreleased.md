@@ -1,1 +1,2 @@
-- No unreleased changes.
+- Pb Composition Run QC now shows how many automatically rejected cycles were re-included per run in filament, from both upbdb revisions and offline filament-pb-ratios/1 exports.
+- Older Pb ratio records without re-included cycles remain unchanged.
