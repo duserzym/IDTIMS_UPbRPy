@@ -48,6 +48,8 @@ def test_live_ratio_to_composition(tmp_path, request, scheme):
             element='Pb',role='pb_'+role,run_name=path.name,content_key=content_key,
             files=[dict(kind='xls',original_name=path.name,blob_id=upload['blob_id'])])).body
         body[role].update(acquisition_id=acquisition['id'],file_id=acquisition['files'][0]['id'],sha256=sha256(data))
+    body['ic']['masks']['forced'] = [True, False, False, False, False]
+    body['ic']['N3'] = 3
     body=bind({k:v for k,v in body.items() if k not in ('canonical_row','canonical_hash')})
     ratio=client.request('POST',PREFIX+'/pb-ratio-revisions',body).body
     client.request('POST',PREFIX+f"/fractions/{fraction['id']}/pb-ratio-current",dict(
@@ -59,6 +61,8 @@ def test_live_ratio_to_composition(tmp_path, request, scheme):
     assert outcome['state']=='done',outcome.get('error')
     result=client.pb_composition(outcome['revision']['revision_id'])
     assert result['is_current'] and result['engine']=='idtims'
+    assert result['evidence']['ic']['masks']['forced'] == body['ic']['masks']['forced']
+    assert result['evidence']['ic']['N3'] == 3
     assert result['source_ratio_revisions']==[dict(revision_id=ratio['revision_id'],content_hash=ratio['content_hash'])]
     np.testing.assert_array_equal([result[k] for k in ('r64','r74','r84')],workflow.results[0].ratios[:3])
     np.testing.assert_array_equal(result['cov'],workflow.results[0].covariance)
