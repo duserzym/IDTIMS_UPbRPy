@@ -1,1 +1,3 @@
-- No unreleased changes.
+- Load paired IC and DS Pb ratio revisions from upbdb or filament's offline export (filament-pb-ratios/1) for common-Pb (DS74) reduction.
+- Confirm the immutable DS74 spike version, run double-spike unmixing (Hamelin linear 2025 or Rudge exponential), and review or combine results.
+- Publish provenance-pinned Pb composition revisions to upbdb for Studio, UPb Lab, and ID-TIMS' measured initial Pb picker.

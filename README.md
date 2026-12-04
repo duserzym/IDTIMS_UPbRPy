@@ -43,6 +43,15 @@ loads compositions through upbdb, stores revision IDs and covariance in the save
 settings, and supports offline reuse of pinned values. DS74 is for composition
 measurements and is excluded from isotope-dilution tracer choices.
 
+For common-Pb (DS74 double-spike) reduction, ID-TIMS Reduction also calculates
+Pb compositions from paired unspiked (IC) and double-spiked (DS) run ratios
+published by [filament](https://duserzym.github.io/filament/pb-composition.html)
+to upbdb (or exported offline in `filament-pb-ratios/1`). Confirm the DS74
+spike version, run the double-spike unmixing (`hamelin_linear_2025` or
+`rudge_exponential`), review and optionally combine results, and publish a
+provenance-pinned composition revision for Studio, UPb Lab and the measured
+initial Pb picker; see [Pb composition from filament runs](https://duserzym.github.io/IDTIMS_UPbRPy/guide.html#pb-composition).
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/common-pb-1440x900-dark.webp">
   <img src="docs/screenshots/common-pb-1440x900-light.webp" width="100%" alt="Blank and common-Pb controls with synthetic fraction settings">
