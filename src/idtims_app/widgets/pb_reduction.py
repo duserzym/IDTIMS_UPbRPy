@@ -33,6 +33,11 @@ def number(value, *, ratio=False):
     return f'{value:.4f}' if ratio and (value == 0 or .0001 <= abs(value) < 1e6) else f'{value:.5g}'
 
 
+def relative_uncertainty(value):
+    """Use the U-Pb measured-Pb screen's four figures, retaining trailing zeros."""
+    return '—' if value is None else f'{value:#.4g}'
+
+
 def file_name(record, role):
     return record.get('files', {}).get(role, {}).get('original_name') or 'Name unavailable'
 
@@ -825,8 +830,10 @@ class PbReductionDialog(QtWidgets.QDialog):
             self.inputs.setItem(i, 0, self._item(role.upper()))
             for j, ratio in enumerate(RATIOS, 1):
                 value, se = run['means'][ratio], run['se_pct'][ratio]
-                self.inputs.setItem(i, j, self._item(f'{number(value)} ± {number(se)}%',
-                    raw=f'{value!r} ± {se!r}% (1σ relative %SE)', numeric=True))
+                text = f'{number(value)} ± {relative_uncertainty(se)}%'
+                item = self._item(text, raw=f'{value!r} ± {se!r}% (1σ relative %SE)', numeric=True)
+                item.setToolTip(f'{text} (1σ relative %SE)')
+                self.inputs.setItem(i, j, item)
             self.inputs.setItem(i, 7, self._item(f"{run['N1']} / {run['N2']} / {run['N3']}", numeric=True))
         self._size_columns(self.inputs, [45, 165, 165, 165, 165, 165, 165, 110], stretch=None)
         self.input_provenance.setText(
@@ -1032,7 +1039,7 @@ def publication_summary(drafts, records, *, context=None):
         diagnostics = b['diagnostics']
         if 'MSWD' in diagnostics:
             html.append(f"<p>Combined n = {diagnostics['n']} · MSWD = {number(diagnostics['MSWD'])} · "
-                        f"relative overdispersion = {number(diagnostics['overdispersion_rel'])}</p>")
+                        f"relative overdispersion = {relative_uncertainty(diagnostics['overdispersion_rel'])}</p>")
         else:
             html.append('<p>' + ' · '.join(f'{label} = {number(diagnostics[key])}' for key, label in
                         [('p', 'p'), ('lambda', 'λ'), ('alpha', 'α'), ('beta', 'β')]) + '</p>')

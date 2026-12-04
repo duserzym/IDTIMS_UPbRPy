@@ -93,6 +93,57 @@ def reduced_dialog(tmp_path):
     return server, client, workflow, dialog
 
 
+def test_relative_se_display_keeps_four_figures_and_scientific_precision(app, tmp_path):
+    from idtims_app.pb_export import export_tables
+    from idtims_app.widgets.pb_reduction import RATIOS
+
+    _, _, workflow, dialog = reduced_dialog(tmp_path)
+    project = tmp_path / 'precision.idtims-pb.json'
+    output = tmp_path / 'precision.csv'
+    sidecar = tmp_path / 'precision.settings.csv'
+    workflow.save(project)
+    export_tables(workflow, output)
+    before = [path.read_bytes() for path in (project, output, sidecar)]
+    fingerprint = workflow.fingerprint()
+    try:
+        dialog._show_review(advance=False)
+        for row, role in enumerate(('ic', 'ds')):
+            for column, ratio in enumerate(RATIOS, 1):
+                se = workflow.records[0][role]['se_pct'][ratio]
+                assert se == (.01 if column <= 3 else .01 * 2**.5)
+                expected = '0.01000%' if column <= 3 else '0.01414%'
+                item = dialog.inputs.item(row, column)
+                assert item.text().split(' ± ')[1] == expected
+                assert item.toolTip() == f'{item.text()} (1σ relative %SE)'
+                assert item.textAlignment() & QtCore.Qt.AlignmentFlag.AlignRight
+        # Copy is an explicit full-precision scientific copy, rather than a display copy.
+        dialog.inputs.selectAll()
+        dialog._copy_table(dialog.inputs)
+        copied = QtWidgets.QApplication.clipboard().text()
+        assert f'{.01 * 2**.5!r}% (1σ relative %SE)' in copied
+        workflow.save(project)
+        export_tables(workflow, output)
+        assert [path.read_bytes() for path in (project, output, sidecar)] == before
+        assert workflow.fingerprint() == fingerprint
+    finally:
+        dialog.close()
+
+
+@pytest.mark.parametrize('dispersion, expected', [(0., '0.000'), (.01, '0.01000'),
+                                                 (.01 * 2**.5, '0.01414'), (1e-8, '1.000e-08')])
+def test_publication_relative_dispersion_uses_same_figures(app, dispersion, expected):
+    from copy import deepcopy
+    from idtims_app.widgets.pb_reduction import publication_summary
+
+    _, client, workflow = setup()
+    drafts = workflow.preview(client)
+    drafts[0]['body']['diagnostics'].update(MSWD=1., n=2, overdispersion_rel=dispersion)
+    before = deepcopy(drafts)
+    summary = publication_summary(drafts, workflow.records)
+    assert f'relative overdispersion = {expected}</p>' in summary
+    assert drafts == before
+
+
 @pytest.mark.parametrize('size', [(1280, 800), (1440, 900)])
 def test_review_input_qc_and_precision_fit(app, tmp_path, size):
     server, client, workflow, dialog = reduced_dialog(tmp_path)
