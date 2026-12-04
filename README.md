@@ -19,7 +19,7 @@ Pb and Th corrections to measured Pb and U ratios. Review dates and concordia
 plots, save the full reduction settings, and export results from the desktop app
 or use the same Python engine in a notebook.
 
-The manual covers **0.3.0 plus the current measured initial-Pb additions**:
+The manual covers **0.4.0**:
 measured composition pins, the 207/204–208/204 correlation and DS74 registry support.
 Screenshots use the synthetic ET2535 fixture; deliberately inconsistent fractions
 remain flagged while valid fractions reduce in strict mode.
@@ -64,8 +64,7 @@ an explicit preview and an offline outbox.
 ## Install
 
 Download [ID-TIMS Reduction for macOS Apple silicon](https://github.com/duserzym/IDTIMS_UPbRPy/releases/latest),
-unpack the ZIP and move the app to Applications. The latest tagged release is
-[0.3.0](https://github.com/duserzym/IDTIMS_UPbRPy/releases/download/v0.3.0/ID-TIMS-Reduction-0.3.0-macOS-arm64.zip).
+unpack the ZIP and move the app to Applications.
 If macOS blocks first launch, use **System Settings → Privacy & Security → Open Anyway**.
 The toolbar update button checks releases and the version chip opens update details.
 

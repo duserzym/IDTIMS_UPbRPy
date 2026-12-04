@@ -32,8 +32,8 @@ these copies to match. PyInstaller bundles the root notes into that same package
 location. Both wheels and frozen apps can therefore read their running notes.
 The feed builder refuses missing, blank or oversized notes.
 
-The checkout declares version 0.3.0. Notes for releases 0.2.2, 0.2.3, 0.2.4
-and 0.3.0 are included. For a future release, update `pyproject.toml`,
+The checkout declares version 0.4.0. Notes for releases 0.2.2, 0.2.3, 0.2.4,
+0.3.0 and 0.4.0 are included. For a future release, update `pyproject.toml`,
 `src/IDTIMS_UPbRPy/__init__.py` and `src/idtims_app/__init__.py`, then add its
 notes before building.
 
