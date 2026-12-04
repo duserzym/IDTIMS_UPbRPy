@@ -369,12 +369,22 @@ class MainWindow(QtWidgets.QMainWindow):
             self.theme_actions[mode] = action
 
         workflow_menu = bar.addMenu("Workflow")
+        self.pb_composition_action = workflow_menu.addAction("Pb Composition…")
+        self.pb_composition_action.triggered.connect(self.open_pb_composition)
         self.back_action = workflow_menu.addAction("Previous Step")
         self.back_action.setShortcuts([QtGui.QKeySequence("Ctrl+["), QtGui.QKeySequence("Ctrl+Left")])
         self.back_action.triggered.connect(lambda: self.go_to_step(-1))
         self.next_action = workflow_menu.addAction("Next Step")
         self.next_action.setShortcuts([QtGui.QKeySequence("Ctrl+]"), QtGui.QKeySequence("Ctrl+Right")])
         self.next_action.triggered.connect(lambda: self.go_to_step(1))
+
+    def open_pb_composition(self):
+        from idtims_app.widgets.pb_reduction import PbReductionDialog
+        if getattr(self, "_pb_reduction_dialog", None) is None:
+            self._pb_reduction_dialog = PbReductionDialog(self)
+        self._pb_reduction_dialog.show()
+        self._pb_reduction_dialog.raise_()
+        return self._pb_reduction_dialog
 
     def open_database(self, selector=None, auth_callback=None):
         from idtims_app.widgets.database_dialog import DatabaseDialog

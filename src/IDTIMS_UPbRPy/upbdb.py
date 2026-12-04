@@ -447,3 +447,55 @@ class Client:
                 raise ValueError("Upload made no valid progress.")
             start = offset
         raise ValueError("Upload finished without a verified blob.")
+
+    def pb_ratio_revisions(self, *, sample_id=None, fraction_id=None, current_only=True):
+        """Bounded measured Pb summaries; current by default, never imply pairing."""
+        if type(current_only) is not bool:
+            raise ValueError("current_only must be boolean")
+        return self.pages('/v1/tims/pb-ratio-revisions',
+            sample_id=uuid_text(sample_id) if sample_id else None,
+            fraction_id=uuid_text(fraction_id) if fraction_id else None,
+            current_only=str(current_only).lower())
+
+    def pb_ratio_revision(self, revision_id, *, content_hash=None):
+        from .pbcomp.wire import ratio, parameters
+        rid = uuid_text(revision_id)
+        d = self.request('GET', '/v1/tims/pb-ratio-revisions/' + rid).body
+        if not isinstance(d, dict) or d.get('revision_id') != rid or d.get('lab_id') != self.lab_id:
+            raise ValueError('The measured Pb revision belongs to another identity or lab.')
+        if content_hash is not None and content_hash != d.get('content_hash'):
+            raise ValueError('The measured Pb revision hash changed.')
+        row = d['canonical_row']
+        ratio({**row, 'canonical_row': row, 'canonical_hash': d['content_hash']})
+        if any(canonical({'v': d.get(k)}) != canonical({'v': v}) for k, v in row.items()):
+            raise ValueError('Measured Pb detail differs from its canonical evidence.')
+        parameters(d['parameters'])
+        if d['parameters']['id'] != row['parameter_set_id']:
+            raise ValueError('Measured Pb parameter identity differs.')
+        return d
+
+    def pb_composition_current(self, fraction_id):
+        rows = list(self.pages('/v1/tims/pb-compositions', fraction_id=uuid_text(fraction_id),
+                               lab_id=self.lab_id, include_superseded='false'))
+        if len(rows) > 1:
+            raise ValueError('More than one current Pb composition returned.')
+        return rows[0] if rows else None
+
+    def create_pb_composition(self, body):
+        from .pbcomp.wire import composition
+        body = composition(body)
+        result = self.request('POST', PREFIX + '/pb-composition-revisions', body).body
+        if result.get('content_hash') != body['canonical_hash'] or result.get('fraction_id') != body['fraction_id']:
+            raise ValueError('Published Pb composition differs from its preview.')
+        return result
+
+    def set_pb_composition_current(self, fraction_id, revision, *, expected_current_id, idempotency_key):
+        return self.request('POST', PREFIX + f'/fractions/{uuid_text(fraction_id)}/pb-composition-current',
+            dict(revision_id=revision['revision_id'], canonical_hash=revision['content_hash'],
+                 expected_current_id=expected_current_id, idempotency_key=idempotency_key)).body
+
+    def pb_parameter_set(self, settings):
+        """Idempotent immutable parameter POST using the real TIMS schema."""
+        body = dict(lab_id=self.lab_id, schema_name='idtims.pb-composition', schema_version='1',
+                    canonical_json=canonical(settings), sha256=sha256(canonical(settings)))
+        return self.request('POST', PREFIX + '/parameter-sets', body).body

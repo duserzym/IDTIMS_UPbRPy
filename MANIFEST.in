@@ -9,3 +9,7 @@ exclude *.xls
 
 recursive-include release-notes *.md
 recursive-include packaging *.spec *.py *.desktop *.ps1
+
+include THIRD_PARTY_NOTICES
+include tests/data/pbcomp_filament_frozen.json
+include tests/data/pbcomp_upbdb_schemas.json

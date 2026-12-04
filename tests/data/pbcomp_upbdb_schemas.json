@@ -1,0 +1,756 @@
+{
+  "$defs": {
+    "PbRatioIn": {
+      "additionalProperties": false,
+      "properties": {
+        "app_version": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "App Version",
+          "type": "string"
+        },
+        "canonical_hash": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Canonical Hash",
+          "type": "string"
+        },
+        "canonical_row": {
+          "additionalProperties": true,
+          "title": "Canonical Row",
+          "type": "object"
+        },
+        "ds": {
+          "$ref": "#/$defs/PbRun"
+        },
+        "engine": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Engine",
+          "type": "string"
+        },
+        "engine_version": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Engine Version",
+          "type": "string"
+        },
+        "fraction_id": {
+          "format": "uuid",
+          "title": "Fraction Id",
+          "type": "string"
+        },
+        "ic": {
+          "$ref": "#/$defs/PbRun"
+        },
+        "parameter_set_id": {
+          "format": "uuid",
+          "title": "Parameter Set Id",
+          "type": "string"
+        },
+        "parent_revision_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Parent Revision Id"
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 1000,
+          "title": "Warnings",
+          "type": "array"
+        }
+      },
+      "required": [
+        "fraction_id",
+        "parameter_set_id",
+        "engine",
+        "engine_version",
+        "app_version",
+        "ic",
+        "ds",
+        "canonical_row",
+        "canonical_hash"
+      ],
+      "title": "PbRatioIn",
+      "type": "object"
+    },
+    "PbRun": {
+      "additionalProperties": false,
+      "properties": {
+        "N1": {
+          "maximum": 100000,
+          "minimum": 2,
+          "title": "N1",
+          "type": "integer"
+        },
+        "N2": {
+          "maximum": 100000,
+          "minimum": 2,
+          "title": "N2",
+          "type": "integer"
+        },
+        "N3": {
+          "maximum": 100000,
+          "minimum": 2,
+          "title": "N3",
+          "type": "integer"
+        },
+        "acquisition_id": {
+          "format": "uuid",
+          "title": "Acquisition Id",
+          "type": "string"
+        },
+        "analysis_method": {
+          "maxLength": 500,
+          "title": "Analysis Method",
+          "type": "string"
+        },
+        "file_id": {
+          "format": "uuid",
+          "title": "File Id",
+          "type": "string"
+        },
+        "masks": {
+          "$ref": "#/$defs/CycleMasks"
+        },
+        "mean_I208S1": {
+          "minimum": 0,
+          "title": "Mean I208S1",
+          "type": "number"
+        },
+        "means": {
+          "$ref": "#/$defs/SixRatios"
+        },
+        "sample_serial_number": {
+          "maxLength": 500,
+          "title": "Sample Serial Number",
+          "type": "string"
+        },
+        "se_pct": {
+          "$ref": "#/$defs/SixErrors"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "acquisition_id",
+        "file_id",
+        "sha256",
+        "sample_serial_number",
+        "analysis_method",
+        "N1",
+        "N2",
+        "N3",
+        "mean_I208S1",
+        "means",
+        "se_pct",
+        "masks"
+      ],
+      "title": "PbRun",
+      "type": "object"
+    },
+    "CycleMasks": {
+      "additionalProperties": false,
+      "properties": {
+        "intensity": {
+          "items": {
+            "type": "boolean"
+          },
+          "maxItems": 100000,
+          "title": "Intensity",
+          "type": "array"
+        },
+        "manual": {
+          "items": {
+            "type": "boolean"
+          },
+          "maxItems": 100000,
+          "title": "Manual",
+          "type": "array"
+        },
+        "outlier": {
+          "items": {
+            "type": "boolean"
+          },
+          "maxItems": 100000,
+          "title": "Outlier",
+          "type": "array"
+        }
+      },
+      "required": [
+        "intensity",
+        "outlier",
+        "manual"
+      ],
+      "title": "CycleMasks",
+      "type": "object"
+    },
+    "SixRatios": {
+      "additionalProperties": false,
+      "properties": {
+        "206Pb/204Pb": {
+          "exclusiveMinimum": 0,
+          "title": "206Pb/204Pb",
+          "type": "number"
+        },
+        "206Pb/207Pb": {
+          "exclusiveMinimum": 0,
+          "title": "206Pb/207Pb",
+          "type": "number"
+        },
+        "206Pb/208Pb": {
+          "exclusiveMinimum": 0,
+          "title": "206Pb/208Pb",
+          "type": "number"
+        },
+        "207Pb/204Pb": {
+          "exclusiveMinimum": 0,
+          "title": "207Pb/204Pb",
+          "type": "number"
+        },
+        "207Pb/208Pb": {
+          "exclusiveMinimum": 0,
+          "title": "207Pb/208Pb",
+          "type": "number"
+        },
+        "208Pb/204Pb": {
+          "exclusiveMinimum": 0,
+          "title": "208Pb/204Pb",
+          "type": "number"
+        }
+      },
+      "required": [
+        "206Pb/204Pb",
+        "207Pb/204Pb",
+        "208Pb/204Pb",
+        "206Pb/208Pb",
+        "207Pb/208Pb",
+        "206Pb/207Pb"
+      ],
+      "title": "SixRatios",
+      "type": "object"
+    },
+    "SixErrors": {
+      "additionalProperties": false,
+      "properties": {
+        "206Pb/204Pb": {
+          "minimum": 0,
+          "title": "206Pb/204Pb",
+          "type": "number"
+        },
+        "206Pb/207Pb": {
+          "minimum": 0,
+          "title": "206Pb/207Pb",
+          "type": "number"
+        },
+        "206Pb/208Pb": {
+          "minimum": 0,
+          "title": "206Pb/208Pb",
+          "type": "number"
+        },
+        "207Pb/204Pb": {
+          "minimum": 0,
+          "title": "207Pb/204Pb",
+          "type": "number"
+        },
+        "207Pb/208Pb": {
+          "minimum": 0,
+          "title": "207Pb/208Pb",
+          "type": "number"
+        },
+        "208Pb/204Pb": {
+          "minimum": 0,
+          "title": "208Pb/204Pb",
+          "type": "number"
+        }
+      },
+      "required": [
+        "206Pb/204Pb",
+        "207Pb/204Pb",
+        "208Pb/204Pb",
+        "206Pb/208Pb",
+        "207Pb/208Pb",
+        "206Pb/207Pb"
+      ],
+      "title": "SixErrors",
+      "type": "object"
+    },
+    "CompositionIn": {
+      "additionalProperties": false,
+      "properties": {
+        "app_version": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "App Version",
+          "type": "string"
+        },
+        "canonical_hash": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Canonical Hash",
+          "type": "string"
+        },
+        "canonical_row": {
+          "additionalProperties": true,
+          "title": "Canonical Row",
+          "type": "object"
+        },
+        "citation": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Citation"
+        },
+        "cov": {
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "title": "Cov",
+          "type": "array"
+        },
+        "cov_alt": {
+          "anyOf": [
+            {
+              "items": {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Cov Alt"
+        },
+        "diagnostics": {
+          "additionalProperties": true,
+          "title": "Diagnostics",
+          "type": "object"
+        },
+        "engine": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Engine",
+          "type": "string"
+        },
+        "engine_version": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Engine Version",
+          "type": "string"
+        },
+        "evidence": {
+          "additionalProperties": true,
+          "title": "Evidence",
+          "type": "object"
+        },
+        "fraction_id": {
+          "format": "uuid",
+          "title": "Fraction Id",
+          "type": "string"
+        },
+        "legacy_epsilon_mass": {
+          "default": false,
+          "title": "Legacy Epsilon Mass",
+          "type": "boolean"
+        },
+        "method": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Method",
+          "type": "string"
+        },
+        "parameter_set_id": {
+          "format": "uuid",
+          "title": "Parameter Set Id",
+          "type": "string"
+        },
+        "parent_revision_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Parent Revision Id"
+        },
+        "r64": {
+          "exclusiveMinimum": 0,
+          "title": "R64",
+          "type": "number"
+        },
+        "r74": {
+          "exclusiveMinimum": 0,
+          "title": "R74",
+          "type": "number"
+        },
+        "r84": {
+          "exclusiveMinimum": 0,
+          "title": "R84",
+          "type": "number"
+        },
+        "reported": {
+          "additionalProperties": true,
+          "title": "Reported",
+          "type": "object"
+        },
+        "scheme": {
+          "enum": [
+            "hamelin_linear_2025",
+            "rudge_exponential"
+          ],
+          "title": "Scheme",
+          "type": "string"
+        },
+        "source_ratio_revisions": {
+          "items": {
+            "$ref": "#/$defs/RatioSource"
+          },
+          "maxItems": 100,
+          "title": "Source Ratio Revisions",
+          "type": "array"
+        },
+        "spike_content_hash": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Spike Content Hash",
+          "type": "string"
+        },
+        "spike_version_id": {
+          "format": "uuid",
+          "title": "Spike Version Id",
+          "type": "string"
+        },
+        "warnings": {
+          "items": {},
+          "maxItems": 1000,
+          "title": "Warnings",
+          "type": "array"
+        }
+      },
+      "required": [
+        "fraction_id",
+        "method",
+        "spike_version_id",
+        "spike_content_hash",
+        "scheme",
+        "r64",
+        "r74",
+        "r84",
+        "cov",
+        "evidence",
+        "parameter_set_id",
+        "engine",
+        "engine_version",
+        "app_version",
+        "canonical_row",
+        "canonical_hash"
+      ],
+      "title": "CompositionIn",
+      "type": "object"
+    },
+    "RatioSource": {
+      "additionalProperties": false,
+      "properties": {
+        "content_hash": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Content Hash",
+          "type": "string"
+        },
+        "revision_id": {
+          "format": "uuid",
+          "title": "Revision Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "revision_id",
+        "content_hash"
+      ],
+      "title": "RatioSource",
+      "type": "object"
+    },
+    "CompositionCurrentIn": {
+      "additionalProperties": false,
+      "properties": {
+        "canonical_hash": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Canonical Hash",
+          "type": "string"
+        },
+        "expected_current_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Expected Current Id"
+        },
+        "idempotency_key": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Idempotency Key",
+          "type": "string"
+        },
+        "revision_id": {
+          "format": "uuid",
+          "title": "Revision Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "revision_id",
+        "canonical_hash",
+        "expected_current_id",
+        "idempotency_key"
+      ],
+      "title": "CompositionCurrentIn",
+      "type": "object"
+    },
+    "ParameterIn": {
+      "additionalProperties": false,
+      "properties": {
+        "canonical_json": {
+          "maxLength": 4000000,
+          "title": "Canonical Json",
+          "type": "string"
+        },
+        "lab_id": {
+          "format": "uuid",
+          "title": "Lab Id",
+          "type": "string"
+        },
+        "schema_name": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Schema Name",
+          "type": "string"
+        },
+        "schema_version": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "lab_id",
+        "schema_name",
+        "schema_version",
+        "canonical_json",
+        "sha256"
+      ],
+      "title": "ParameterIn",
+      "type": "object"
+    },
+    "AcquisitionIn": {
+      "additionalProperties": false,
+      "properties": {
+        "acquired_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Acquired At"
+        },
+        "barrel": {
+          "default": "",
+          "maxLength": 100,
+          "title": "Barrel",
+          "type": "string"
+        },
+        "content_key": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Content Key"
+        },
+        "element": {
+          "enum": [
+            "Pb",
+            "U"
+          ],
+          "title": "Element",
+          "type": "string"
+        },
+        "files": {
+          "items": {
+            "$ref": "#/$defs/FileIn"
+          },
+          "maxItems": 100,
+          "title": "Files",
+          "type": "array"
+        },
+        "fraction_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Fraction Id"
+        },
+        "instrument": {
+          "default": "",
+          "maxLength": 200,
+          "title": "Instrument",
+          "type": "string"
+        },
+        "lab_id": {
+          "format": "uuid",
+          "title": "Lab Id",
+          "type": "string"
+        },
+        "note": {
+          "default": "",
+          "maxLength": 20000,
+          "title": "Note",
+          "type": "string"
+        },
+        "position": {
+          "default": "",
+          "maxLength": 100,
+          "title": "Position",
+          "type": "string"
+        },
+        "role": {
+          "anyOf": [
+            {
+              "enum": [
+                "pb_ic",
+                "pb_ds"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Role"
+        },
+        "run_name": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Run Name",
+          "type": "string"
+        },
+        "state": {
+          "default": "usable",
+          "enum": [
+            "usable",
+            "aborted-or-empty",
+            "superseded"
+          ],
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "lab_id",
+        "element",
+        "run_name"
+      ],
+      "title": "AcquisitionIn",
+      "type": "object"
+    },
+    "FileIn": {
+      "additionalProperties": false,
+      "properties": {
+        "blob_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Blob Id"
+        },
+        "bundle_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Bundle Id"
+        },
+        "kind": {
+          "enum": [
+            "raw",
+            "xls",
+            "trip"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "original_name": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Original Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "original_name"
+      ],
+      "title": "FileIn",
+      "type": "object"
+    }
+  },
+  "provenance": "UPbDB generated OpenAPI schemas, split contract 2026-12-04; frozen for strict in-process server"
+}

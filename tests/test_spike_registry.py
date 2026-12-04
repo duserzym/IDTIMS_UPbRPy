@@ -82,7 +82,9 @@ def test_actual_public_files_parse_and_merge():
     if not PUBLIC.is_dir():
         pytest.skip('Optional public checkout is not installed')
     layers = check.check_registries(PUBLIC, [registry.BUNDLED_OVERLAY])
-    assert sum(len(s['versions']) for _, spikes, _ in layers for s in spikes) == 10
+    # The historical U–Pb calibrations stay fixed when Pb double spikes are added.
+    assert sum(len(s['versions']) for _, spikes, _ in layers for s in spikes
+               if s['spike_type'] != '74') == 10
     loaded = registry.load_registry(public=PUBLIC)
     for sid in ('ET535', 'ET2535'):
         version = loaded.resolve(sid, 'v3', 'master')
