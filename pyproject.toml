@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "IDTIMS-UPbRPy"
-version = "0.4.0"
+version = "0.5.0"
 description = "ID-TIMS U-Pb isotope dilution reduction and age calculations"
 readme = "README.md"
 license = "MIT"
