@@ -1,1 +1,1 @@
-- Pb Composition shows every %SE with the same number of figures.
+- No unreleased changes.
