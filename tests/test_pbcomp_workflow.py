@@ -313,3 +313,28 @@ def test_offline_combination_requires_explicit_sample_confirmation(tmp_path):
     # Names are display data, never substituted for a server sample UUID.
     w.records[0]['sample_name']='Synthetic Display Alias';w.reduce()
     assert w.combined.n==1
+
+
+def test_preview_display_context_does_not_change_payload_or_fingerprint():
+    s, c, w = setup()
+    fingerprint = w.fingerprint()
+    drafts = w.preview(c)
+    body = deepcopy(drafts[0]['body'])
+    assert w.preview_context['current'][w.records[0]['fraction_id']] is None
+    assert w.preview_context['sources'][w.records[0]['revision_id']]['content_hash'] == w.records[0]['content_hash']
+    assert w.fingerprint() == fingerprint
+    w.preview_context['current']['display-only'] = 'ignored'
+    assert w.preview(c)[0]['body'] == body and w.fingerprint() == fingerprint
+
+
+def test_loaded_unreduced_project_save_restore_and_offline_path(tmp_path):
+    from idtims_app.pb_reduction import CompositionWorkflow
+    path, _ = export_file(tmp_path)
+    w = CompositionWorkflow(); w.load_offline(path)
+    saved = tmp_path / 'loaded.idtims-pb.json'
+    w.save(saved)
+    restored = CompositionWorkflow.restore(saved)
+    assert restored.records == w.records and not restored.results and restored.spike is None
+    assert restored.offline_path == str(path.resolve())
+    restored.confirm_spike(setup()[0].choice); restored.reduce()
+    assert len(restored.results) == 1

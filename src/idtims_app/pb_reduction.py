@@ -90,10 +90,13 @@ class CompositionWorkflow:
         self.drafts = []
         self.reduced_fingerprint = None
         self.offline_path = None
+        # Display-only provenance, deliberately excluded from drafts and fingerprints.
+        self.preview_context = {}
 
     def _invalidate(self):
         self.results, self.drafts, self.combined, self.reduced_fingerprint = [], [], None, None
         self.combined_alternate = None
+        self.preview_context = {}
 
     def load_online(self, client, *, sample_id=None, fraction_id=None, pins=None):
         if pins is None and not (sample_id or fraction_id):
@@ -169,6 +172,7 @@ class CompositionWorkflow:
             raise ValueError('Inputs or settings changed. Reduce and preview again.')
 
     def preview(self, client):
+        self.preview_context = {}
         self.require_fresh()
         if self.scope is not None and self.scope != client.scope:
             raise ValueError('Use the same server, lab and account as the loaded ratios.')
@@ -181,6 +185,7 @@ class CompositionWorkflow:
             raise ValueError('These ratios are unpublished. Synchronize the offline sources before previewing publication.')
         # Refresh immutable evidence and detect changed current sources without
         # substituting any pin. Historical pins require explicit acknowledgement.
+        refreshed_sources = {}
         for r in sources:
             fresh = client.pb_ratio_revision(r['revision_id'], content_hash=r['content_hash'])
             if (canonical(fresh['canonical_row']) != canonical(r['canonical_row']) or
@@ -188,13 +193,16 @@ class CompositionWorkflow:
                 raise ValueError('Source fraction identity changed.')
             if not fresh['is_current'] and not self.settings.get('allow_historical_sources', False):
                 raise ValueError('A newer measured revision is available. Reload or explicitly allow historical sources.')
+            refreshed_sources[r['revision_id']] = fresh
         params = client.pb_parameter_set(self.settings)
         drafts = []
+        current_compositions = {}
         rows = [(self.combined_indices[0], self.combined)] if self.combined is not None else list(enumerate(self.results))
         for i, result in rows:
             r = self.records[i]
             indices = self.combined_indices if self.combined is not None else [i]
             current = client.pb_composition_current(r['fraction_id'])
+            current_compositions[r['fraction_id']] = current
             expected = current['revision_id'] if current else None
             primary = result.value if self.combined is not None else result.ratios[:3]
             cov = result.covariance.tolist()
@@ -223,13 +231,17 @@ class CompositionWorkflow:
                                settings=copy.deepcopy(self.settings), parameter_verification={
                                    k: params[k] for k in ('id', 'schema_name', 'schema_version', 'canonical_json', 'sha256')}))
         self.drafts = drafts
+        self.preview_context = dict(sources=refreshed_sources, current=current_compositions)
         return copy.deepcopy(drafts)
 
     def save(self, path):
-        self.require_fresh()
+        if not self.records:
+            raise ValueError('Load measured ratios before saving a Pb project.')
+        fresh = bool(self.results) and self.reduced_fingerprint == self.fingerprint()
         atomic_write(path, dict(format='idtims-pb-composition/1', records=self.records, scope=self.scope,
-            spike=self.spike, settings=self.settings, results=[r.to_dict() for r in self.results],
-            combined=self.combined.to_dict() if self.combined else None))
+            offline_path=self.offline_path,
+            spike=self.spike, settings=self.settings, results=[r.to_dict() for r in self.results] if fresh else [],
+            combined=self.combined.to_dict() if fresh and self.combined else None))
 
     @classmethod
     def restore(cls, path):
@@ -238,10 +250,12 @@ class CompositionWorkflow:
             raise ValueError('Unsupported Pb composition project.')
         obj = cls()
         obj.records, obj.scope, obj.spike, obj.settings = (data[k] for k in ('records', 'scope', 'spike', 'settings'))
+        obj.offline_path = data.get('offline_path')
         from IDTIMS_UPbRPy.pbcomp.wire import ratio, RATIO_FIELDS
         for r in obj.records:
             ratio({k: r[k] for k in (*RATIO_FIELDS, 'parent_revision_id', 'warnings')})
-        obj.reduce()  # saved outputs are never trusted as calculations
+        if obj.spike is not None:
+            obj.reduce()  # saved outputs are never trusted as calculations
         return obj
 
 
