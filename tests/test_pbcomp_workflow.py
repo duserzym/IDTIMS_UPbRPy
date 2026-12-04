@@ -338,3 +338,107 @@ def test_loaded_unreduced_project_save_restore_and_offline_path(tmp_path):
     assert restored.offline_path == str(path.resolve())
     restored.confirm_spike(setup()[0].choice); restored.reduce()
     assert len(restored.results) == 1
+
+
+def forced_body(body=None):
+    """Re-include one intensity rejection and one outlier rejection."""
+    row = deepcopy((body or ratio_body())['canonical_row'])
+    for role, cycle in (('ic', 0), ('ds', 4)):
+        row[role]['masks']['forced'] = [i == cycle for i in range(row[role]['N1'])]
+        row[role]['N3'] += 1
+    return bind(row)
+
+
+def test_forced_detail_reduce_evidence_publish_and_restore(tmp_path):
+    s, c, w = setup()
+    detail = s.seed(c, forced_body())
+    w.load_online(c, pins=[detail]); w.confirm_spike(s.choice); w.reduce()
+    assert w.records[0]['ic']['masks']['forced'] == [True, False, False, False, False]
+    draft = w.preview(c)[0]
+    assert draft['body']['evidence']['ds']['masks']['forced'] == [False, False, False, False, True]
+    saved = tmp_path / 'forced.idtims-pb.json'; w.save(saved)
+    restored = CompositionWorkflow.restore(saved)
+    assert restored.records == w.records
+    np.testing.assert_array_equal(restored.results[0].ratios, w.results[0].ratios)
+    outbox = CompositionOutbox(tmp_path / 'outbox')
+    assert outbox.replay(c, outbox.enqueue(c, [draft]))[0]['state'] == 'done'
+    assert next(iter(s.compositions.values()))['evidence']['ic']['N3'] == 3
+
+
+def test_absent_and_all_false_forced_preserve_prechange_canonical_bytes_and_hash():
+    # ratio_body is the synthetic pre-change three-mask publication, independently bound.
+    old = ratio_body()
+    old_bytes, old_hash = canonical(old['canonical_row']), old['canonical_hash']
+    assert canonical(ratio(old)['canonical_row']) == old_bytes
+    extended = deepcopy(old)
+    for role in ('ic', 'ds'):
+        extended[role]['masks']['forced'] = [False] * extended[role]['N1']
+    normalized = ratio(extended)
+    assert canonical(normalized['canonical_row']) == old_bytes
+    assert normalized['canonical_hash'] == old_hash == sha256(old_bytes)
+    assert all('forced' not in normalized[role]['masks'] for role in ('ic', 'ds'))
+    # A hash which includes meaningless all-false bits is not the normalized identity.
+    extended = bind({k: v for k, v in extended.items() if k not in ('canonical_row', 'canonical_hash')})
+    with pytest.raises(ValueError, match='Canonical row'):
+        ratio(extended)
+
+
+@pytest.mark.parametrize('bad', ['short', 'long', 'tuple', 'null', 'integer', 'string',
+                                  'automatic', 'manual', 'count'])
+def test_forced_wire_and_strict_fake_reject_invalid_masks(bad):
+    s, c, w = setup()
+    row = deepcopy(w.records[0]['canonical_row'])
+    run = row['ic']; run['masks']['forced'] = [True, False, False, False, False]; run['N3'] = 3
+    if bad == 'short': run['masks']['forced'].pop()
+    elif bad == 'long': run['masks']['forced'].append(False)
+    elif bad == 'tuple': run['masks']['forced'] = tuple(run['masks']['forced'])
+    elif bad == 'null': run['masks']['forced'] = None
+    elif bad == 'integer': run['masks']['forced'][0] = 1
+    elif bad == 'string': run['masks']['forced'][0] = 'true'
+    elif bad == 'automatic': run['masks']['forced'] = [False, True, False, False, False]
+    elif bad == 'manual': run['masks']['manual'][0] = False
+    else: run['N3'] = 2
+    body = bind(row)
+    with pytest.raises(ValueError): ratio(body)
+    # JSON has no tuple type; transport encoding turns it into a valid array.
+    if bad != 'tuple':
+        with pytest.raises(APIError) as exc: c.request('POST', PREFIX + '/pb-ratio-revisions', body)
+        assert exc.value.code == 'validation_failed'
+
+
+def test_strict_fake_forced_accepts_and_normalizes_false():
+    s, c, w = setup()
+    body = forced_body(bind(deepcopy(w.records[0]['canonical_row'])))
+    stored = c.request('POST', PREFIX + '/pb-ratio-revisions', body).body
+    assert stored['ic']['masks']['forced'] == body['ic']['masks']['forced']
+    legacy = {k: deepcopy(w.records[0][k]) for k in ratio_body()}
+    for role in ('ic', 'ds'): legacy[role]['masks']['forced'] = [False] * legacy[role]['N1']
+    assert c.request('POST', PREFIX + '/pb-ratio-revisions', legacy).body['content_hash'] == legacy['canonical_hash']
+
+
+@pytest.mark.parametrize('bad', [None, 'count', 'automatic', 'manual', 'length', 'type'])
+def test_offline_forced_validation_and_unchanged_reduction_math(tmp_path, bad):
+    path, data = export_file(tmp_path)
+    record = data['records'][0]
+    old = ratio(record['publication'])
+    record['publication'] = forced_body(old)
+    run = record['publication']['ic']
+    if bad == 'count': run['N3'] -= 1
+    elif bad == 'automatic': run['masks']['forced'][1] = True; run['N3'] += 1
+    elif bad == 'manual': run['masks']['manual'][0] = False
+    elif bad == 'length': run['masks']['forced'].pop()
+    elif bad == 'type': run['masks']['forced'][0] = 1
+    if bad is not None:
+        record['publication'] = bind({k: v for k, v in record['publication'].items() if k not in ('canonical_row', 'canonical_hash')})
+    path.write_text(json.dumps(data))
+    if bad is not None:
+        with pytest.raises(ValueError): read_export(path)
+        return
+    records = read_export(path)
+    assert records[0]['publication']['ic']['N3'] == 3
+    _, _, workflow = setup(); baseline = workflow.results[0]
+    workflow.load_offline(path); workflow.confirm_spike(setup()[0].choice); workflow.reduce()
+    np.testing.assert_array_equal(workflow.results[0].ratios, baseline.ratios)
+    np.testing.assert_array_equal(workflow.results[0].covariance, baseline.covariance)
+    # IDTIMS consumes the supplied run means unchanged; cycle selection is filament's job.
+    assert workflow.records[0]['ic']['means'] == old['ic']['means']

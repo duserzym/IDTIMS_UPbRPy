@@ -29,7 +29,9 @@ def validate(name, data):
             if any(type(r[k]) is not int for k in ('N1','N2','N3')):raise ValueError('strict integers')
             if any(len(v)!=r['N1'] for v in m.values()):raise ValueError('mask lengths')
             if any(b and not a for a,b in zip(m['intensity'],m['outlier'])):raise ValueError('mask subset')
-            if sum(m['intensity'])!=r['N2'] or sum(a and b for a,b in zip(m['outlier'],m['manual']))!=r['N3']:raise ValueError('mask counts')
+            forced=m.get('forced',[False]*r['N1'])
+            if any(f and (a or not b) for a,b,f in zip(m['outlier'],m['manual'],forced)):raise ValueError('invalid forced include')
+            if sum(m['intensity'])!=r['N2'] or sum((a and b) or f for a,b,f in zip(m['outlier'],m['manual'],forced))!=r['N3']:raise ValueError('mask counts')
         if any(data['ic'][k]==data['ds'][k] for k in ('file_id','acquisition_id')):raise ValueError('distinct runs')
     return data
 
@@ -178,6 +180,8 @@ class Server:
                 body.setdefault('parent_revision_id', None)
                 body.setdefault('warnings', [])
                 for role in ('ic', 'ds'):
+                    if not any(body[role]['masks'].get('forced', [])):
+                        body[role]['masks'].pop('forced', None)
                     body[role]['mean_I208S1'] = float(body[role]['mean_I208S1'])
                     for group in ('means', 'se_pct'):
                         body[role][group] = {k:float(v) for k,v in body[role][group].items()}

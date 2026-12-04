@@ -186,6 +186,14 @@
           "maxItems": 100000,
           "title": "Outlier",
           "type": "array"
+        },
+        "forced": {
+          "items": {
+            "type": "boolean"
+          },
+          "maxItems": 100000,
+          "title": "Forced",
+          "type": "array"
         }
       },
       "required": [

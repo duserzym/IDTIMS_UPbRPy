@@ -329,3 +329,24 @@ def test_double_click_loads_that_revision_rather_than_other_checked_rows(app, tm
     assert dialog.workflow.records[0]['revision_id'] == historical['revision_id']
     assert not dialog.historical.isChecked()  # Loading a pin does not silently authorize promotion.
     dialog.close()
+
+
+@pytest.mark.parametrize('size', [(1280, 800), (1440, 900)])
+def test_run_qc_shows_forced_count_without_extra_columns(app, tmp_path, size):
+    from test_pbcomp_workflow import forced_body
+    server, client, workflow = setup()
+    detail = server.seed(client, forced_body())
+    workflow.load_online(client, pins=[detail]); workflow.confirm_spike(server.choice); workflow.reduce()
+    dialog = PbReductionDialog(client=client, workflow=workflow, directory=tmp_path)
+    dialog.resize(*size); dialog.show(); settle()
+    dialog._populate_qc()
+    dialog.tabs.setCurrentIndex(2)
+    dialog.review_tabs.setCurrentIndex(1); settle(10)
+    assert dialog.qc.item(0, 3).text() == '3 / 5 (60%)\n1 re-included'
+    assert dialog.qc.item(1, 3).text() == '3 / 5 (60%)\n1 re-included'
+    assert dialog.qc.item(0, 4).text() == '1 / 1 / 1'
+    assert dialog.qc.columnCount() == 7
+    assert dialog.qc.rowHeight(0) >= dialog.qc.fontMetrics().lineSpacing() * 2
+    assert dialog.qc.fontMetrics().horizontalAdvance('1 re-included') < dialog.qc.columnWidth(3) - 4
+    assert dialog.qc.horizontalHeader().length() <= dialog.qc.viewport().width()
+    dialog.close()

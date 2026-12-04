@@ -51,13 +51,20 @@ def run(data):
     for k in ('means', 'se_pct'):
         d[k] = fields(d[k], INPUT_RATIOS)
         d[k] = {r: number(v, positive=k == 'means') for r, v in d[k].items()}
-    m = fields(d['masks'], ('intensity', 'outlier', 'manual'))
+    m = fields(d['masks'], ('intensity', 'outlier', 'manual'), ('forced',))
     if any(not isinstance(a, list) or len(a) != d['N1'] or any(type(v) is not bool for v in a) for a in m.values()):
         raise ValueError('Each mask must have N1 strict boolean entries.')
     if any(b and not a for a, b in zip(m['intensity'], m['outlier'])):
         raise ValueError('Outlier mask must be a subset of intensity.')
-    if sum(m['intensity']) != d['N2'] or sum(a and b for a, b in zip(m['outlier'], m['manual'])) != d['N3']:
+    forced = m.get('forced', [False] * d['N1'])
+    if any(f and (a or not b) for a, b, f in zip(m['outlier'], m['manual'], forced)):
+        raise ValueError('Forced includes require automatic rejection and no manual exclusion.')
+    if sum(m['intensity']) != d['N2'] or sum((a and b) or f for a, b, f in zip(m['outlier'], m['manual'], forced)) != d['N3']:
         raise ValueError('N counts differ from masks.')
+    # Preserve the canonical bytes of revisions predating forced includes.
+    if not any(forced):
+        m.pop('forced', None)
+    d['masks'] = m
     return d
 
 

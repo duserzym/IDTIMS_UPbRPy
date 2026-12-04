@@ -263,6 +263,7 @@ class PbReductionDialog(QtWidgets.QDialog):
         self.review_tabs.addTab(compositions, 'Compositions')
         self.qc = self._table(['Sample · fraction', 'Run', 'Raw file', 'Used / total\n(retained)',
                                'Rejected\nInt / Out / Man', 'Mean ²⁰⁸Pb\n(V)', 'Warnings'])
+        self.qc.horizontalHeaderItem(3).setToolTip('Final used cycles include any forced includes; automatic rejections remain in the filter counts.')
         self.qc.horizontalHeaderItem(5).setToolTip('Averaged over intensity-kept cycles, in volts.')
         self.qc.cellClicked.connect(self._qc_clicked)
         self.review_tabs.addTab(self.qc, 'Run QC (0 warnings)')
@@ -782,11 +783,17 @@ class PbReductionDialog(QtWidgets.QDialog):
                 intensity = n1 - n2
                 outlier = sum(a and not b for a, b in zip(masks['intensity'], masks['outlier']))
                 manual = sum(a and not b for a, b in zip(masks['outlier'], masks['manual']))
+                forced = sum(masks.get('forced', []))
+                retention = f'{n3} / {n1} ({n3/n1:.0%})' if n1 else '0 / 0'
+                if forced:
+                    retention += f'\n{forced} re-included'
                 warnings = run_warnings(record, role)
                 values = [f"{record['sample_name']} · {record['fraction_name']}", role.upper(), file_name(record, role),
-                          f'{n3} / {n1} ({n3/n1:.0%})' if n1 else '0 / 0', f'{intensity} / {outlier} / {manual}',
+                          retention, f'{intensity} / {outlier} / {manual}',
                           number(run['mean_I208S1']), '⚠ ' + '; '.join(warnings) if warnings else 'OK']
                 row = 2 * index + offset
+                self.qc.setRowHeight(row, max(self.qc.verticalHeader().defaultSectionSize(),
+                    self.qc.fontMetrics().lineSpacing() * (2 if forced else 1) + 12))
                 for j, value in enumerate(values):
                     item = self._item(value, numeric=j in (3, 4, 5), warning=j == 6 and bool(warnings))
                     if j == 0:
