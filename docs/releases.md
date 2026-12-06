@@ -12,8 +12,8 @@ The public key is embedded in `update_config.py`; private production keys are
 never copied into this repository or the app. There are no release channels;
 old beta preferences migrate silently to stable.
 
-The main work panel header places the circular-arrows update button and version
-chip beside Back, Next and Issues. The button opens the shared popover and its
+The main work panel header places the version number and circular update arrows
+in one button beside Back, Next and Issues. The button opens the shared popover and its
 Update settings button opens the app's update preferences. Available and ready
 updates show four lines of release notes and a link to the version's GitHub
 release. The button owns an anchored What's new card, shown once after an
@@ -32,8 +32,8 @@ these copies to match. PyInstaller bundles the root notes into that same package
 location. Both wheels and frozen apps can therefore read their running notes.
 The feed builder refuses missing, blank or oversized notes.
 
-The checkout declares version 0.5.2. Notes for releases 0.2.2, 0.2.3, 0.2.4,
-0.3.0, 0.4.0, 0.5.0, 0.5.1 and 0.5.2 are included. For a future release, update `pyproject.toml`,
+The checkout declares version 0.5.3. Notes for releases 0.2.2, 0.2.3, 0.2.4,
+0.3.0, 0.4.0, 0.5.0, 0.5.1, 0.5.2 and 0.5.3 are included. For a future release, update `pyproject.toml`,
 `src/IDTIMS_UPbRPy/__init__.py` and `src/idtims_app/__init__.py`, then add its
 notes before building.
 

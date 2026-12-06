@@ -3,4 +3,4 @@
 Needs the optional `gui` extra (PySide6, pyqtgraph). The engine package does
 not import anything from here.
 """
-__version__ = "0.5.2"
+__version__ = "0.5.3"

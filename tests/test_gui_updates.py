@@ -162,7 +162,7 @@ def test_new_notes_in_popover_and_settings(window, manual, status):
     assert release_notes_url(updater) == "https://github.com/duserzym/IDTIMS_UPbRPy/releases/tag/v9.0.0"
 
 
-@pytest.mark.parametrize("previous", [None, "0.2.1", "0.2.4", "0.3.0", "0.4.0", "0.5.0", "0.5.1", __version__])
+@pytest.mark.parametrize("previous", [None, "0.2.1", "0.2.4", "0.3.0", "0.4.0", "0.5.0", "0.5.1", "0.5.2", __version__])
 def test_whats_new_once_after_version_change(app, tmp_path, previous):
     settings = QtCore.QSettings(str(tmp_path / "upgrades.ini"), QtCore.QSettings.Format.IniFormat)
     if previous:
