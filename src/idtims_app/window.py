@@ -16,9 +16,9 @@ from concurrent.futures import ThreadPoolExecutor
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from idtims_app import branding, project, autosave, __version__
-from idtims_app.labupdate.qt import Updater, CheckUpdatesButton, VersionChip
+from idtims_app.labupdate.qt import Updater
 from idtims_app.update_config import update_config
-from idtims_app.update_widgets import UpdatesDialog
+from idtims_app.update_widgets import CheckUpdatesButton, UpdatesDialog
 from idtims_app.services import Session
 from idtims_app.steps import STEPS
 from idtims_app.ui.busy_indicator import BusyIndicator
@@ -274,15 +274,12 @@ class MainWindow(QtWidgets.QMainWindow):
         self.issue_notes.hide()
         header.addWidget(self.issue_notes)
         self.check_updates_button = CheckUpdatesButton(self.updater, self.open_update_settings)
-        self.check_updates_button.setFixedSize(30, 30)
         self.check_updates_button.setStyleSheet("""
             QToolButton { background: palette(button); color: palette(button-text);
                 border: 1px solid palette(mid); border-radius: 12px; padding: 0; }
             QToolButton:hover { background: palette(midlight); }
         """)
-        self.version_chip = VersionChip(self.updater)
         header.addWidget(self.check_updates_button, 0, QtCore.Qt.AlignmentFlag.AlignVCenter)
-        header.addWidget(self.version_chip, 0, QtCore.Qt.AlignmentFlag.AlignVCenter)
         layout.addLayout(header)
         self.window_banner = MessageBanner()
         layout.addWidget(self.window_banner)
