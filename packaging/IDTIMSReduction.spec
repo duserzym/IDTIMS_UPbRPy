@@ -39,7 +39,10 @@ data_files = [
     (str(SOURCE / "IDTIMS_UPbRPy" / "spike_registry"), "IDTIMS_UPbRPy/spike_registry"),
     (str(PROJECT_ROOT / "examples" / "synthetic_zircon_CA-ID-TIMS.csv"), "idtims_app/examples"),
     (str(SOURCE / "idtims_app" / "assets"), "idtims_app/assets"),
-    (str(SOURCE / "idtims_app" / "ui" / "assets" / "icons"), "idtims_app/ui/assets/icons"),
+    (str(SOURCE / "idtims_app" / "ui" / "assets" / "icons" / "*.svg"), "idtims_app/ui/assets/icons"),
+    # Keep workflow SVGs and their provenance at the renderer's package-relative path.
+    (str(SOURCE / "idtims_app" / "ui" / "assets" / "icons" / "workflow"),
+     "idtims_app/ui/assets/icons/workflow"),
 ]
 
 hidden_imports = [

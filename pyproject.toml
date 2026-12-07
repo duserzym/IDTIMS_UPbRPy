@@ -32,7 +32,7 @@ exclude = ["IDTIMS_UPbRPy.spike_registry"]
 "IDTIMS_UPbRPy" = ["spike_registry/*.toml", "spike_registry/*.json"]
 "idtims_app" = ["assets/*.svg", "assets/*.png", "assets/*.icns", "release-notes/*.md", "DATABASE_AUTH_SOURCE.md", "VENDORED_AUTH"]
 "idtims_app.labupdate" = ["SOURCE.md", "API.md", "VENDORED"]
-"idtims_app.ui" = ["assets/icons/*.svg"]
+"idtims_app.ui" = ["assets/icons/*.svg", "assets/icons/workflow/*.svg", "assets/icons/workflow/SOURCE.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

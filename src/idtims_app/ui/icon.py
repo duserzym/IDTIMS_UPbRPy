@@ -1,13 +1,21 @@
-# Copied from UPbRPy Studio: GUI/icon.py (build_workflow_stage_icon) at Studio
-# commit f8c561f, on 2026-11-14. Changes: only the stage-icon painter is kept
-# (its body is unchanged); the application icon loads the chosen PNG sizes
-# named in idtims_app.branding instead of Studio's zircon mark.
-"""Workflow stage icons (from Studio) and the app icon (from branding)."""
+# SVG renderer copied from UPbRPy Studio GUI/icon.py at commit
+# a2b6812050fa99ebca8abf78195f1650f8d9b3b5. See assets/icons/workflow/SOURCE.md.
+# The legacy painter remains as Studio's missing/invalid-asset fallback.
+"""Studio workflow SVGs and ID-TIMS glyphs, tinted by workflow state."""
 from __future__ import annotations
 
-from PySide6 import QtCore, QtGui
+from pathlib import Path
+
+from PySide6 import QtCore, QtGui, QtSvg
 
 from idtims_app import branding
+
+WORKFLOW_ICON_DIR = Path(__file__).resolve().parent / "assets" / "icons" / "workflow"
+WORKFLOW_SVG_STAGES = frozenset({
+    "import", "selection", "baseline", "normalization", "concentration",
+    "ratios", "downhole", "session", "finalize", "depth_profile", "submit",
+    "tracer", "thorium", "isotope_dilution",
+})
 
 
 def render_app_icon(size: int = 256) -> QtGui.QPixmap:
@@ -24,6 +32,60 @@ def build_app_icon() -> QtGui.QIcon:
 
 
 def build_workflow_stage_icon(
+    stage: str,
+    *,
+    state: str = "ready",
+    size: int = 28,
+    accent: str = "#2468d4",
+    muted: str = "#788da6",
+    success: str = "#159a76",
+) -> QtGui.QIcon:
+    """Render a plain workflow SVG tinted by stage state, at 1x and 2x.
+
+    ``complete`` uses success, ``locked`` uses muted, and other states use
+    accent. Missing or invalid assets retain the original painted fallback.
+    """
+    stage_name = "finalize" if stage == "export" else str(stage)
+    renderer = None
+    if stage_name in WORKFLOW_SVG_STAGES:
+        color = success if state == "complete" else muted if state == "locked" else accent
+        try:
+            svg = (WORKFLOW_ICON_DIR / f"{stage_name}.svg").read_bytes()
+        except OSError:
+            pass
+        else:
+            candidate = QtSvg.QSvgRenderer(svg.replace(b"currentColor", QtGui.QColor(color).name().encode("ascii")))
+            if candidate.isValid():
+                renderer = candidate
+    if renderer is None:
+        return _build_workflow_stage_fallback(
+            stage, state=state, size=size, accent=accent, muted=muted, success=success,
+        )
+
+    icon = QtGui.QIcon()
+    # Both rail sizes are rendered directly from vectors, never downsampled
+    # from the default 28 px artwork. Include a caller's custom size as well.
+    for canvas_size in sorted({20, 24, max(16, int(size))}):
+        for ratio in (1, 2):
+            image = QtGui.QImage(
+                canvas_size * ratio, canvas_size * ratio,
+                QtGui.QImage.Format.Format_ARGB32_Premultiplied,
+            )
+            image.setDevicePixelRatio(ratio)
+            image.fill(QtCore.Qt.GlobalColor.transparent)
+            painter = QtGui.QPainter(image)
+            painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing, True)
+            renderer.render(painter, QtCore.QRectF(0, 0, canvas_size, canvas_size))
+            painter.end()
+            pixmap = QtGui.QPixmap.fromImage(image)
+            # The workflow state supplies the colour, including locked rows;
+            # Qt's disabled/selected palette must not recolour the glyph.
+            for mode in QtGui.QIcon.Mode:
+                icon.addPixmap(pixmap, mode)
+    return icon
+
+
+def _build_workflow_stage_fallback(
     stage: str,
     *,
     state: str = "ready",

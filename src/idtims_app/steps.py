@@ -31,7 +31,7 @@ STEPS: tuple[WorkflowStep, ...] = (
         "tracer", "Tracer and weights",
         "Sample and spike weights, tracer, type and collector per fraction.",
         "Inspect the tracer composition and confirm database proposals here. Fill down with Ctrl+D.",
-        "concentration", built=True),
+        "tracer", built=True),
     WorkflowStep(
         "fractionation", "Fractionation",
         "Pb fractionation per collector (535) or from 202/205 (2535); U from 233/235.",
@@ -43,11 +43,11 @@ STEPS: tuple[WorkflowStep, ...] = (
     WorkflowStep(
         "thorium", "Th correction",
         "None, D(Th/U) or Th/U of the magma.",
-        "The decay constants in use, λ230 included, are shown.", "downhole", built=True),
+        "The decay constants in use, λ230 included, are shown.", "thorium", built=True),
     WorkflowStep(
         "reduce", "Reduce",
         "Run the reduction and see per-fraction status.",
-        "Strict covariance by default; diagnostic mode is an explicit choice.", "session",
+        "Strict covariance by default; diagnostic mode is an explicit choice.", "isotope_dilution",
         built=True),
     WorkflowStep(
         "review", "Review",
