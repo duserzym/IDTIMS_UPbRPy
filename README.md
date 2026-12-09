@@ -19,7 +19,7 @@ Pb and Th corrections to measured Pb and U ratios. Review dates and concordia
 plots, save the full reduction settings, and export results from the desktop app
 or use the same Python engine in a notebook.
 
-The manual covers **0.5.3**:
+The manual covers **0.6.0**:
 Pb Composition reduction, measured composition pins and DS74 registry support.
 Screenshots use the synthetic ET2535 fixture; deliberately inconsistent fractions
 remain flagged while valid fractions reduce in strict mode.
