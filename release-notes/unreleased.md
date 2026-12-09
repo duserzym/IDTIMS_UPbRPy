@@ -1,1 +1,2 @@
-- No unreleased changes.
+- Validate optional filament-strict/1 evidence in the reader, UI and engine; refuse inconsistent Pb groups and archives, and disclose loose mismatch or unknown evidence. Old rows retain existing behavior.
+- Propagate measured 202/205 covariance into FPb for 2535 rows, counting tracer terms once. Preserve linked-error/PSD checks without repairing new-policy covariance. Contract clarification 12 is coordinated with filament; DS74 is unchanged.

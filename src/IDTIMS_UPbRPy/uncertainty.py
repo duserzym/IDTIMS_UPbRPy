@@ -6,8 +6,8 @@ calibration uncertainty model. Unspecified input covariances are assumed zero.
 For 202Pb-205Pb double-spiked (2535) fractions FPb keeps its primitive slot.
 Its value and variance come from measured and tracer 202/205 (see
 ``utils.calc_FPb_2535``); its covariance with the other measured x/205 ratios
-and with the other tracer ratios is zero unless supplied through
-``covariance_overrides`` keyed on ``"FPb"``. With ``dF/dR25m = R25t/(3 R25m**2)``
+and with the other tracer ratios uses supplied ``covariance_overrides``
+keyed on primitive ``"Pb_R25m"``/``"Pb_R25t"`` or directly on ``"FPb"``. With ``dF/dR25m = R25t/(3 R25m**2)``
 and ``dF/dR25t = -1/(3 R25m)``, ``Cov(FPb, X) = dF/dR25m*Cov(R25m, X) +
 dF/dR25t*Cov(R25t, X)``. The input covariance layout is identical to 535.
 """
@@ -36,15 +36,33 @@ def propagate(grain):
     if invalid:
         raise ValueError(f"Grain {g.id}: non-finite reduction inputs: " + ", ".join(invalid))
     covariance = np.diag(std**2)
-    g.uncertainty_assumptions = list(getattr(g, "tracer_derivations", []))
+    g.uncertainty_assumptions = list(getattr(g, "tracer_derivations", [])) + list(getattr(g, 'selection_policy_notes', []))
+    overrides = dict(getattr(g, 'covariance_overrides', {}))
+    if getattr(g, 'spike_type', 535) == 2535:
+        # calc_FPb_2535: F=(1-R25t/R25m)/3. Its existing diagonal variance
+        # already contains both tracer and measured terms: add cross terms once.
+        derivatives = {'Pb_R25m': g.Pb_R25t/(3*g.Pb_R25m**2), 'Pb_R25t': -1/(3*g.Pb_R25m)}
+        transformed = {}
+        for (a, b), cov in overrides.items():
+            if a in derivatives or b in derivatives:
+                source, other = (a, b) if a in derivatives else (b, a)
+                if other in derivatives or other == 'FPb':
+                    raise ValueError('R25 covariance with R25/FPb would duplicate the existing FPb variance')
+                key = ('FPb', other)
+                transformed[key] = transformed.get(key, 0.0) + derivatives[source]*cov
+        overrides = {pair: cov for pair, cov in overrides.items() if not set(pair).intersection(derivatives)}
+        for pair, cov in transformed.items():
+            if pair in overrides or pair[::-1] in overrides:
+                raise ValueError('Specify either primitive R25 covariance or FPb covariance, not both')
+            overrides[pair] = cov
+    g.effective_covariance_overrides = overrides
     if getattr(g, 'spike_type', 535) == 2535:
         g.uncertainty_assumptions.append(
             f"{g.id}: FPb is computed from measured and tracer 202Pb/205Pb (2535); its covariance with "
-            "other measured x/205 ratios and with other tracer ratios is taken as zero unless "
-            "supplied through covariance_overrides")
+            "other measured/tracer inputs is propagated from supplied primitive R25 covariance; "
+            "unspecified cross terms remain zero")
     def pair(a, b, cov):
         i, j = names.index(a), names.index(b)
-        overrides = getattr(g, 'covariance_overrides', {})
         cov = overrides.get((a,b), overrides.get((b,a), cov))
         if abs(cov) > std[i]*std[j]*(1+1e-6):
             if not getattr(g, 'strict_covariance', True):
@@ -102,7 +120,7 @@ def propagate(grain):
         g.uncertainty_assumptions.append(
             f"Cov({target},other Pb inputs) assumes conditional independence given 204/205; "
             "derived 208/204 errors assume independent 208/205 and 204/205 unless overridden")
-    for (a,b),cov in getattr(g,'covariance_overrides',{}).items():
+    for (a,b),cov in overrides.items():
         pair(a,b,cov)
     g.input_covariance = covariance
     g.input_covariance_names = tuple(names)

@@ -31,6 +31,7 @@ import numpy as np
 import pandas as pd
 
 from .spike_registry import known_spike_names
+from .selection_policy import COLUMNS as SELECTION_COLUMNS, present, validate_selection
 
 CONTRACT = "idtims-fractions/1"
 CONTRACT_MAJOR = 1
@@ -70,7 +71,7 @@ PROVENANCE_COLUMNS = ["Pb Raw File", "U Raw File", "Pb Raw SHA256", "U Raw SHA25
                       "Pb Cycles Total", "U Cycles Used", "U Cycles Total", "Filter Rule",
                       OXIDE, OXIDE_FORMULA, *MEAN_STATISTIC_COLUMNS, *CYCLE_SELECTION_COLUMNS,
                       "Raw App", "Raw App Session", "Raw App Session SHA256",
-                      "Exported At", "Notes"]
+                      "Exported At", "Notes", *SELECTION_COLUMNS]
 
 ALL_RATIOS = PB_RATIOS + PB_RATIOS_2535 + PB_OPTIONAL_RATIOS + U_RATIOS
 MEAN, ERROR = " Mean", " % Standard Error"
@@ -84,6 +85,7 @@ RHO_PREFIX = "rho "
 # (Tripoli's 206/204 and 206/207 vs the engine's 204/206 and 207/206); to
 # first order the relative error is unchanged and the correlation flips sign.
 SUPPORTED_CORRELATION_RATIOS = {
+    "202Pb/205Pb": ("Pb_R25m", 1),
     "206Pb/205Pb": ("Pb_R65m", 1), "208Pb/205Pb": ("Pb_R85m", 1),
     "204Pb/206Pb": ("Pb_R46m", 1), "206Pb/204Pb": ("Pb_R46m", -1),
     "207Pb/206Pb": ("Pb_R76m", 1), "206Pb/207Pb": ("Pb_R76m", -1),
@@ -91,6 +93,7 @@ SUPPORTED_CORRELATION_RATIOS = {
 }
 # Engine variable -> (column used directly, reciprocal column used otherwise).
 _ENGINE_SOURCE = {
+    "Pb_R25m": ("202Pb/205Pb", None),
     "Pb_R65m": ("206Pb/205Pb", None), "Pb_R85m": ("208Pb/205Pb", None),
     "Pb_R46m": ("204Pb/206Pb", "206Pb/204Pb"), "Pb_R76m": ("207Pb/206Pb", "206Pb/207Pb"),
     "U_R85m": ("238U/235U", None), "U_R35m": ("233U/235U", None),
@@ -506,6 +509,11 @@ class FractionTable:
                        f"{fid}: Spike Type is empty but 202Pb/205Pb is present, so 2535 is "
                        "assumed. Please confirm the spike type.", ("Spike Type",)))
             spike_type = self.inferred_spike_types[fid]
+        try:
+            out.extend(FractionIssue(fid, 'selection_policy_note', f'{fid}: {note}', tuple(SELECTION_COLUMNS))
+                       for note in validate_selection(row))
+        except ValueError as error:
+            out.append(FractionIssue(fid, 'invalid_value', f'{fid}: {error}', tuple(SELECTION_COLUMNS)))
         pb = PB_RATIOS + (PB_RATIOS_2535 if spike_type == "2535" else [])
         for block, ratios in (("Pb", pb), ("U", U_RATIOS)):
             statistic_column = f"{block} Mean Statistic"
@@ -654,6 +662,9 @@ class FractionTable:
                 unsupported.append((column, f"{fid}: {column!r} names unknown ratio "
                                     + ", ".join(repr(u) for u in unknown) + "; it is ignored."))
                 continue
+            if '202Pb/205Pb' in (a, b) and (str(row.get('Spike Type')) not in ('2535', '2535.0') or not present(row.get('Pb Selection Policy'))):
+                unsupported.append((column, f'{fid}: measured 202/205 covariance requires a 2535 selection-policy row; legacy behavior is retained.'))
+                continue
             if a not in SUPPORTED_CORRELATION_RATIOS or b not in SUPPORTED_CORRELATION_RATIOS:
                 other = [r for r in (a, b) if r not in SUPPORTED_CORRELATION_RATIOS]
                 unsupported.append((column, f"{fid}: {column!r} is not used. The engine holds "
@@ -695,6 +706,7 @@ class FractionTable:
         reported by `issues()` as 'unsupported_correlation'. An override
         replaces the covariance the engine would otherwise derive.
         """
+        validate_selection(self._row(fraction_id))
         return self._correlations(fraction_id)[0]
 
 

@@ -358,19 +358,29 @@ def load_grains(data,
                 raise ValueError(f"Grain {row[id]}: invalid value in {col}")
         key = row[spike_from] if spike_from is not None else spike_key
         key = None if key is None or pd.isna(key) or key == "" else key
+        from .selection_policy import validate_selection, present
+        policy_notes = validate_selection(row)
+        measured_overrides = {}
+        if present(row.get('Pb Selection Policy')):
+            from .fractions import FractionTable
+            # The direct API consumes exactly the same measured covariance as the UI.
+            contract_row = row.copy()
+            contract_row['Fraction ID'] = row[id]
+            measured_overrides = FractionTable(pd.DataFrame([contract_row])).covariance_overrides(row[id])
         grain = UPb_grain(
             id = row[id],
             sample_weight = row[sample_weight],
             spike_weight = row[spike_weight],
-            spike_type = row[spike_type],
+            spike_type = int(row[spike_type]),
             spike_name = row[spike_name],
             collector = row[collector],
             spike_version = key.rsplit("/", 1)[-1] if key else spike_version
         )
         grain.spike_key = key
         assign_spike_to_sample(grain)
-        grain.covariance_overrides = covariance_overrides or {}
-        grain.strict_covariance = strict_covariance
+        grain.covariance_overrides = {**measured_overrides, **(covariance_overrides or {})}
+        grain.selection_policy_notes = policy_notes
+        grain.strict_covariance = True if present(row.get('Pb Selection Policy')) else strict_covariance
         if verbose:
             print(f"Assigned spike data for grain {grain.id} with spike {grain.spike_name}")
         if grain.spike_type == 2535:
