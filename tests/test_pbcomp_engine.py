@@ -15,7 +15,9 @@ def test_exponential_forward_inversion_and_quirks():
     T, M, U, N = forward()
     result = invert(T, M, U)
     assert_allclose(result.ratios[:3], N, rtol=1e-12)
-    assert_allclose([result.lambda_, result.alpha, result.beta], [.6, -.2, -.15], rtol=1e-12)
+    # The nonlinear solve amplifies BLAS roundoff (~1.5e-13 in beta).
+    # This absolute floor is far below the precision of the synthetic inputs.
+    assert_allclose([result.lambda_, result.alpha, result.beta], [.6, -.2, -.15], rtol=1e-12, atol=2e-13)
     # Check the seven exact normalized-abundance quotient forms.
     s = np.r_[1., result.N]/(1+sum(result.N))
     assert np.array_equal(result.ratios, [s[1]/s[0], s[2]/s[0], s[3]/s[0], s[0]/s[1], s[2]/s[1], s[3]/s[1], s[3]/s[2]])
@@ -154,9 +156,13 @@ def test_frozen_filament_vectors_no_runtime_filament_import():
         for k, expected in case['expected'].items():
             if k == 'uncertainty':
                 for name, values in expected.items():
-                    assert_allclose(getattr(unc,name),values,rtol=1e-12,atol=0)
+                    # Scale covariance tolerances to their own units; do not apply
+                    # the dimensionless inversion floor to tiny uncertainties.
+                    atol = 32*np.finfo(float).eps*np.max(np.abs(values))
+                    assert_allclose(getattr(unc,name),values,rtol=1e-12,atol=atol)
             else:
-                assert_allclose(getattr(inv,k),expected,rtol=1e-12,atol=0)
+                # Near-zero linear-solve residuals vary by a few ulps across BLAS.
+                assert_allclose(getattr(inv,k),expected,rtol=1e-12,atol=2e-13)
     x,V = np.array([17.5,15.5,37.5]),np.diag([.01,.02,.03])
     for case in fixture['combine']:
         got=combine([SimpleNamespace(ratios=x,covariance=V),SimpleNamespace(ratios=x+1,covariance=V)],inflate=case['inflate']).to_dict()
