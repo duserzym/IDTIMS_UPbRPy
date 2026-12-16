@@ -1,0 +1,22 @@
+{
+  "zip_checksum": false,
+  "source_dir": "src",
+  "explicit_build_dirs": false,
+  "zip_platform": "macOS-arm64",
+  "extras": [
+    "gui",
+    "build",
+    "test"
+  ],
+  "extra_requirements": [
+    "pillow"
+  ],
+  "repo": "duserzym/IDTIMS_UPbRPy",
+  "app": "ID-TIMS Reduction",
+  "title": "ID-TIMS Reduction",
+  "executable": "ID-TIMS Reduction",
+  "archive_prefix": "ID-TIMS-Reduction",
+  "zip_prefix": "ID-TIMS-Reduction",
+  "updater_package": "idtims_app",
+  "build_root_env": "IDTIMS_BUILD_ROOT"
+}
