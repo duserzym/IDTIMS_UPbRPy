@@ -14,9 +14,15 @@ import runpy
 import sys
 import tomllib
 
+# A hidden-import warning is insufficient: a release must retain sign-ins.
+try:
+    import keyring
+except ImportError as exc:
+    raise RuntimeError("Missing build dependency: keyring. Install '.[gui,build]' with this Python.") from exc
+
 import certifi
 
-from PyInstaller.utils.hooks import collect_submodules
+from PyInstaller.utils.hooks import collect_submodules, copy_metadata
 
 PACKAGING_DIRECTORY = Path(SPECPATH).resolve()
 PROJECT_ROOT = PACKAGING_DIRECTORY.parent
@@ -44,6 +50,9 @@ data_files = [
     (str(SOURCE / "idtims_app" / "ui" / "assets" / "icons" / "workflow"),
      "idtims_app/ui/assets/icons/workflow"),
 ]
+
+# OS backend discovery uses keyring entry points.
+data_files += copy_metadata("keyring")
 
 hidden_imports = [
     "truststore",

@@ -228,3 +228,95 @@ def test_frozen_update_hides_homebrew_certificates(monkeypatch, tmp_path):
     monkeypatch.setattr(build_desktop.subprocess, "run", run)
     build_desktop._run_frozen(tmp_path / "app", ["--update-self-test"], tmp_path,
                              environment_overrides={"SSL_CERT_FILE": str(tmp_path / "missing.pem")})
+
+
+@pytest.mark.parametrize("missing", ["keyring", "openpyxl", "PySide6", "pyqtgraph", "truststore", "certifi", "PyInstaller"])
+def test_missing_build_dependency_message(monkeypatch, missing):
+    monkeypatch.setattr(build_desktop.importlib.util, "find_spec", lambda name: None if name == missing else object())
+    with pytest.raises(RuntimeError, match=f"Missing build dependencies: {missing}") as exc:
+        build_desktop.require_build_dependencies()
+    assert ".[gui,build]" in str(exc.value)
+
+
+def test_build_dependencies_cover_whole_gui_extra(monkeypatch):
+    import tomllib
+    checked = []
+    monkeypatch.setattr(build_desktop.importlib.util, "find_spec", lambda name: checked.append(name) or object())
+    build_desktop.require_build_dependencies()
+    extra = tomllib.loads((build_desktop.PROJECT_ROOT / "pyproject.toml").read_text())["project"]["optional-dependencies"]["gui"]
+    import re
+    assert {re.split(r"[<>=; ]", requirement)[0] for requirement in extra} <= set(checked)
+
+
+def test_spec_fails_before_analysis_without_keyring(monkeypatch):
+    import builtins
+    source = build_desktop.SPEC_FILE.read_text()
+    original = builtins.__import__
+    def missing(name, *args, **kwargs):
+        if name == "keyring":
+            raise ImportError("synthetic missing package")
+        return original(name, *args, **kwargs)
+    monkeypatch.setattr(builtins, "__import__", missing)
+    with pytest.raises(RuntimeError, match="Missing build dependency: keyring"):
+        exec(compile(source, str(build_desktop.SPEC_FILE), "exec"), {})
+    assert 'copy_metadata("keyring")' in source
+
+
+@pytest.mark.parametrize("failure", [None, "exit", "backend", "keyring_version", "ok", "json"])
+def test_frozen_keychain_smoke_fails_closed(monkeypatch, tmp_path, failure):
+    import json
+    report = {"ok": True, "backend": "keyring.backends.macOS.Keyring", "keyring_version": "25.0"}
+    if failure in report:
+        report[failure] = "" if failure != "ok" else False
+    def frozen(app, args, work, **kw):
+        assert args == ["--keychain-self-test"] and kw == {"check": False}
+        return subprocess.CompletedProcess(args, int(failure == "exit"),
+            "invalid" if failure == "json" else json.dumps(report), "")
+    monkeypatch.setattr(build_desktop, "_run_frozen", frozen)
+    if failure:
+        with pytest.raises(RuntimeError, match="keychain self-test"):
+            build_desktop.verify_keychain_self_test(tmp_path / "app", tmp_path)
+    else:
+        build_desktop.verify_keychain_self_test(tmp_path / "app", tmp_path)
+
+
+def test_keychain_self_test_only_discovers_backend(monkeypatch, capsys):
+    import json
+    from idtims_app import keychain_selftest
+    from idtims_app.database_auth import KeyringTokenStore
+    class Backend:
+        __module__ = "keyring.backends.macOS"
+        def get_password(self, *args):
+            pytest.fail("self-test must not read items")
+        def set_password(self, *args):
+            pytest.fail("self-test must not write items")
+        def delete_password(self, *args):
+            pytest.fail("self-test must not delete items")
+    monkeypatch.setattr(keychain_selftest.importlib, "import_module", lambda name: object())
+    monkeypatch.setattr(KeyringTokenStore, "_keyring", lambda self: Backend())
+    monkeypatch.setattr(keychain_selftest, "version", lambda name: "25.0")
+    assert keychain_selftest.run() == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report == {"ok": True, "backend": "keyring.backends.macOS.Backend", "keyring_version": "25.0"}
+
+
+@pytest.mark.parametrize("failed", ["import", "backend", "metadata"])
+def test_keychain_self_test_failure(monkeypatch, capsys, failed):
+    import json
+    from idtims_app import keychain_selftest
+    from idtims_app.database_auth import KeyringTokenStore
+    def unavailable(*args):
+        raise ImportError("synthetic missing dependency")
+    monkeypatch.setattr(keychain_selftest.importlib, "import_module", unavailable if failed == "import" else lambda _: object())
+    monkeypatch.setattr(KeyringTokenStore, "_keyring", unavailable if failed == "backend" else lambda _: object())
+    monkeypatch.setattr(keychain_selftest, "version", unavailable if failed == "metadata" else lambda _: "25.0")
+    assert keychain_selftest.run() == 1
+    assert json.loads(capsys.readouterr().out)["ok"] is False
+
+
+def test_cli_keychain_self_test_exits_before_gui(monkeypatch):
+    from idtims_app import keychain_selftest, main
+    called = []
+    monkeypatch.setattr(keychain_selftest, "run", lambda: called.append(True) or 0)
+    assert main.main(["--keychain-self-test"]) == 0
+    assert called == [True]

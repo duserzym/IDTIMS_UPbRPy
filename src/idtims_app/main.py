@@ -83,6 +83,7 @@ def build_parser():
     parser.add_argument("--print-engine-fingerprint", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--print-project-status", metavar="PROJECT",
                         help="Open a project without a window and print its recomputed status")
+    parser.add_argument("--keychain-self-test", action="store_true", help=argparse.SUPPRESS)
     from idtims_app.labupdate.selftest import add_self_test_argument
     add_self_test_argument(parser)
     return parser
@@ -178,6 +179,9 @@ def run_verification(snapshot):
 def main(argv=None):
     multiprocessing.freeze_support()
     args = build_parser().parse_args(argv)
+    if args.keychain_self_test:
+        from idtims_app.keychain_selftest import run
+        return run()
     if args.update_self_test is not None:
         from idtims_app.labupdate.selftest import handle_self_test
         from idtims_app.update_config import update_config
@@ -224,7 +228,8 @@ def main(argv=None):
 
     icon = build_app_icon()
     app.setWindowIcon(icon)
-    window = MainWindow(theme_mode=theme_mode, app_icon=icon, confirm_close=not args.export)
+    window = MainWindow(theme_mode=theme_mode, app_icon=icon, confirm_close=not args.export,
+                        account_checks=not bool(args.export))
 
     if args.export:
         window.resize(*args.size)

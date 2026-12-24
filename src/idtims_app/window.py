@@ -20,6 +20,9 @@ from idtims_app.labupdate.qt import Updater
 from idtims_app.update_config import update_config
 from idtims_app.update_widgets import CheckUpdatesButton, UpdatesDialog
 from idtims_app.services import Session
+from idtims_app import database_auth
+from idtims_app.account_controller import AccountController
+from idtims_app.widgets.account_button import AccountButton
 from idtims_app.steps import STEPS
 from idtims_app.ui.busy_indicator import BusyIndicator
 from idtims_app.ui.icon import build_app_icon, build_workflow_stage_icon
@@ -87,7 +90,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
     autosaveFailed = QtCore.Signal(str)
 
-    def __init__(self, session=None, *, theme_mode="light", app_icon=None, confirm_close=True):
+    def __init__(self, session=None, *, theme_mode="light", app_icon=None, confirm_close=True, account_checks=False):
         super().__init__()
         self.session = session or Session()
         self.theme_mode = theme_mode
@@ -123,6 +126,12 @@ class MainWindow(QtWidgets.QMainWindow):
         # The window paints one wallpaper under the menu bar, panels and status bar.
         self.setProperty("wallpaperRoot", True)
         self._build_ui()
+        self._database_auth = database_auth.Auth()
+        self.account_controller = AccountController(settings, self._database_auth, self)
+        self.account_controller.changed.connect(self._show_account_status)
+        self._account_checks = account_checks
+        self._account_started = False
+        self._auth_account_only = False
         self._build_menus()
         self.panel_shortcuts = PanelShortcuts(self)
         self.autosaveFailed.connect(self._autosave_failed)
@@ -280,6 +289,9 @@ class MainWindow(QtWidgets.QMainWindow):
             QToolButton:hover { background: palette(midlight); }
         """)
         header.addWidget(self.check_updates_button, 0, QtCore.Qt.AlignmentFlag.AlignVCenter)
+        self.account_button = AccountButton()
+        self.account_button.clicked.connect(self.open_account)
+        header.addWidget(self.account_button, 0, QtCore.Qt.AlignmentFlag.AlignVCenter)
         layout.addLayout(header)
         self.window_banner = MessageBanner()
         layout.addWidget(self.window_banner)
@@ -383,14 +395,26 @@ class MainWindow(QtWidgets.QMainWindow):
         self._pb_reduction_dialog.raise_()
         return self._pb_reduction_dialog
 
-    def open_database(self, selector=None, auth_callback=None):
+    def _show_account_status(self, status):
+        self.account_button.set_account(status.state, name=status.name, server=status.server)
+
+    def open_account(self):
+        return self.open_database(account_only=True)
+
+    def open_database(self, selector=None, auth_callback=None, *, account_only=False):
         from idtims_app.widgets.database_dialog import DatabaseDialog
-        dialog = DatabaseDialog(self, app_settings(), selector, auth_callback=auth_callback)
+        self.account_controller.begin_dialog()
+        dialog = DatabaseDialog(self, app_settings(), selector, auth_callback=auth_callback,
+                                account_only=account_only)
         self._database_dialog = dialog
+        self.account_controller.auth = dialog.auth
         try:
             dialog.exec()
         finally:
             self._database_dialog = None
+            self.account_controller.end_dialog()
+            if dialog.reported_server != self.account_controller.saved_server():
+                self.account_controller.refresh()
         return dialog
 
     def open_update_settings(self):
@@ -404,6 +428,10 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def showEvent(self, event):
         super().showEvent(event)
+        if self._account_checks and not self._account_started:
+            self._account_started = True
+            # Before the first paint, so a kept sign-in never flashes "Sign in".
+            self.account_controller.refresh()
         # The controls and their anchored What's new card exist before startup.
         QtCore.QTimer.singleShot(0, self.updater.start_scheduler)
 
@@ -428,7 +456,7 @@ class MainWindow(QtWidgets.QMainWindow):
                 if dialog is not None:
                     dialog.complete_sign_in(auth_links[0])
                 else:
-                    self.open_database(auth_callback=auth_links[0])
+                    self.open_database(auth_callback=auth_links[0], account_only=self._auth_account_only)
                 return None
             links = [str(p) for p in paths if str(p).startswith("idtims:")]
             if links:
@@ -1022,4 +1050,5 @@ class MainWindow(QtWidgets.QMainWindow):
         self._autosave_timer.stop()
         self._autosave_executor.shutdown(wait=False)
         self.updater.shutdown()
+        self.account_controller.shutdown()
         super().closeEvent(event)

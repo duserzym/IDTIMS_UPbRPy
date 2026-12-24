@@ -81,7 +81,7 @@ def sign_application(application):
 
 
 def require_build_dependencies():
-    missing = [n for n in ("PyInstaller", "PySide6", "pyqtgraph", "truststore", "certifi")
+    missing = [n for n in ("PyInstaller", "PySide6", "pyqtgraph", "openpyxl", "keyring", "truststore", "certifi")
                if importlib.util.find_spec(n) is None]
     if missing:
         raise RuntimeError(f"Missing build dependencies: {', '.join(missing)}. Install them with "
@@ -197,8 +197,21 @@ def smoke_test_application(application, work):
         raise RuntimeError(f"The frozen reduction check failed: {report}")
     print(f"Frozen reduction check: {report['numbers_compared']} numbers match "
           f"{SNAPSHOT.name} (rel 1e-12)")
+    verify_keychain_self_test(application, work)
     verify_update_self_test(application, work)
     return shots
+
+
+def verify_keychain_self_test(application, work):
+    result = _run_frozen(application, ["--keychain-self-test"], work, check=False)
+    try:
+        report = json.loads(result.stdout)
+    except ValueError:
+        raise RuntimeError("Frozen keychain self-test did not return JSON") from None
+    if (result.returncode or report.get("ok") is not True or
+            not report.get("backend") or not report.get("keyring_version")):
+        raise RuntimeError(f"Frozen keychain self-test failed: {report}")
+    print(f"Frozen keychain: {report['backend']} (keyring {report['keyring_version']})")
 
 
 def project_version():

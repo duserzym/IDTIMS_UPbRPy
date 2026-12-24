@@ -8,14 +8,42 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from idtims_app.database import Outbox, load_current, previews, input_problems, format_input_problems
 from idtims_app.database_cli import outbox_directory
 from idtims_app import database_auth as auth_module
+from idtims_app.account_status import AccountStatus
 from IDTIMS_UPbRPy.upbdb import Client
 from idtims_app.workers import FunctionWorker
 
 
+class AccountLine(QtWidgets.QLabel):
+    """Plain wrapped account status using the dialog's existing text API."""
+    def __init__(self):
+        super().__init__()
+        self.setWordWrap(True)
+        self.setTextFormat(QtCore.Qt.TextFormat.PlainText)
+
+    def setPlainText(self, text):
+        self.setText(text)
+        dialog = self.parentWidget()
+        if dialog is not None:
+            QtCore.QTimer.singleShot(0, dialog.adjustSize)
+
+    def sizeHint(self):
+        hint = super().sizeHint()
+        parent = self.parentWidget()
+        if parent is not None and parent.layout() is not None:
+            margins = parent.layout().contentsMargins()
+            width = parent.width() - margins.left() - margins.right()
+            # Measure at the window's content width, rather than QLabel's
+            # narrower preferred width, without stretching a single line.
+            hint = QtCore.QSize(width, self.heightForWidth(width))
+        return hint
+
+
 class DatabaseDialog(QtWidgets.QDialog):
-    def __init__(self, window, settings, selector=None, auth_callback=None):
+    def __init__(self, window, settings, selector=None, auth_callback=None, *, account_only=False):
         super().__init__(window)
         self.window, self.settings = window, settings
+        self.account_only = account_only
+        self.reported_server = None
         self.setWindowTitle("upbdb — measured ratios and dates")
         self.resize(880, 600)
         self.setMinimumSize(620, 440)
@@ -34,21 +62,33 @@ class DatabaseDialog(QtWidgets.QDialog):
             auth_module.SETTINGS_LAST_SERVER) or settings.value("upbdb/url", "")
         self.fields = {"url": QtWidgets.QLineEdit(str(server or ""))}
         self.fields["url"].setPlaceholderText("upbdb server address")
-        form.addRow("Server address", self.fields["url"])
+        if account_only:
+            self.add_account_field(form, "Server", self.fields["url"])
+        else:
+            form.addRow("Server address", self.fields["url"])
         self.account_label = QtWidgets.QLabel("Not signed in")
         self.account_label.setWordWrap(True)
-        form.addRow("Account", self.account_label)
+        if account_only:
+            self.add_account_field(form, "Account", self.account_label)
+        else:
+            form.addRow("Account", self.account_label)
         self.lab = QtWidgets.QComboBox()
         self.lab.setMinimumContentsLength(16)
         self.lab.setSizeAdjustPolicy(QtWidgets.QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-        form.addRow("Lab", self.lab)
+        if account_only:
+            self.lab_block = self.add_account_field(form, "Lab", self.lab)
+        else:
+            form.addRow("Lab", self.lab)
         auth_buttons = QtWidgets.QHBoxLayout()
         self.sign_in_button = QtWidgets.QPushButton("Sign in…")
         self.sign_out_button = QtWidgets.QPushButton("Sign out")
         self.refresh_account_button = QtWidgets.QPushButton("Refresh account")
+        if account_only:
+            self.sign_in_button.setProperty("accent", True)
         for button in (self.sign_in_button, self.sign_out_button, self.refresh_account_button):
             auth_buttons.addWidget(button)
-        form.addRow(auth_buttons)
+        if not account_only:
+            form.addRow(auth_buttons)
         target = QtWidgets.QHBoxLayout()
         self.kind = QtWidgets.QComboBox()
         self.kind.addItems(["Sample", "Chemistry batch", "Fraction"])
@@ -56,33 +96,43 @@ class DatabaseDialog(QtWidgets.QDialog):
         self.uid.setPlaceholderText("UUID from UPb Lab")
         target.addWidget(self.kind)
         target.addWidget(self.uid, 1)
-        form.addRow("Load current ratios", target)
+        self.load_target_label = QtWidgets.QLabel("Load current ratios") if account_only else None
+        if not account_only:
+            form.addRow("Load current ratios", target)
+            self.load_target_label = form.labelForField(target)
         layout.addLayout(form)
-        self.status = QtWidgets.QPlainTextEdit()
-        self.status.setReadOnly(True)
+        self.status = AccountLine() if account_only else QtWidgets.QPlainTextEdit()
+        if not account_only:
+            self.status.setReadOnly(True)
         self.status.setPlainText("Load current measured ratios, confirm the database spike on Tracer, then calculate.\nReturn here to preview and publish dates. Publish saves drafts; making current is an explicit choice.\nServer and sign-in always come from these connection settings.")
         provenance = window.session.database_reduction
-        if provenance and provenance.get("skipped"):
+        if not account_only and provenance and provenance.get("skipped"):
             self.status.appendPlainText("\nNot loaded:\n" + "\n".join(
                 f"{r['name']}: {r['reason']}" for r in provenance["skipped"]))
-        if provenance and provenance.get("overview"):
+        if not account_only and provenance and provenance.get("overview"):
             self.status.appendPlainText("\nRevision state at load:\n" +
                 json.dumps(provenance["overview"], ensure_ascii=False, indent=2))
-        layout.addWidget(self.status, 1)
+        layout.addWidget(self.status, 0 if account_only else 1)
         row = QtWidgets.QHBoxLayout()
         self.load_button = QtWidgets.QPushButton("Load ratios")
         self.preview_button = QtWidgets.QPushButton("Preview dates")
         self.retry_button = QtWidgets.QPushButton("Resume outbox")
         for button in (self.load_button, self.preview_button, self.retry_button):
             row.addWidget(button)
-        layout.addLayout(row)
+        if not account_only:
+            layout.addLayout(row)
         row = QtWidgets.QHBoxLayout()
         self.publish_button = QtWidgets.QPushButton("Publish drafts")
         self.current_button = QtWidgets.QPushButton("Publish and make current")
         self.close_button = QtWidgets.QPushButton("Close")
-        for button in (self.publish_button, self.current_button, self.close_button):
-            row.addWidget(button)
-        layout.addLayout(row)
+        if account_only:
+            auth_buttons.insertStretch(0)
+            auth_buttons.addWidget(self.close_button)
+            layout.addLayout(auth_buttons)
+        else:
+            for button in (self.publish_button, self.current_button, self.close_button):
+                row.addWidget(button)
+            layout.addLayout(row)
         self.publish_button.setEnabled(False)
         self.current_button.setEnabled(False)
         self.load_button.clicked.connect(self.load)
@@ -100,6 +150,22 @@ class DatabaseDialog(QtWidgets.QDialog):
         self.sign_out_button.clicked.connect(self.sign_out)
         self.refresh_account_button.clicked.connect(self.restore_account)
         self.sign_out_button.setEnabled(False)
+        if account_only:
+            self.setWindowTitle("Account")
+            self.setMinimumSize(400, 0)
+            self.setMaximumWidth(400)
+            self.configure_account_layout(layout, form, auth_buttons)
+            self.resize(400, self.sizeHint().height())
+            for widget in (self.kind, self.uid, self.load_target_label, self.load_button,
+                           self.preview_button, self.retry_button, self.publish_button,
+                           self.current_button, self.refresh_account_button):
+                if widget is not None:
+                    widget.setParent(self)
+                    widget.hide()
+            self.status.setPlainText("Sign in to connect to this server.")
+            self.sync_account_actions()
+            QtCore.QTimer.singleShot(0, self.adjustSize)
+            QtCore.QTimer.singleShot(0, self.focus_account_action)
         if auth_callback:
             QtCore.QTimer.singleShot(0, lambda: self.complete_sign_in(auth_callback))
         elif selector:
@@ -111,6 +177,101 @@ class DatabaseDialog(QtWidgets.QDialog):
             QtCore.QTimer.singleShot(0, connected_load)
         elif server:
             QtCore.QTimer.singleShot(0, self.restore_account)
+
+    def add_account_field(self, form, text, field):
+        """Keep each label and its natural-height value in one stacked block."""
+        block = QtWidgets.QWidget(self)
+        column = QtWidgets.QVBoxLayout(block)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(4)
+        label = QtWidgets.QLabel(text)
+        label.setProperty("accountCaption", True)
+        label.setBuddy(field)
+        label.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding,
+                            QtWidgets.QSizePolicy.Policy.Fixed)
+        column.addWidget(label)
+        column.addWidget(field)
+        policy = field.sizePolicy()
+        policy.setHorizontalPolicy(QtWidgets.QSizePolicy.Policy.Expanding)
+        policy.setVerticalPolicy(QtWidgets.QSizePolicy.Policy.Fixed)
+        field.setSizePolicy(policy)
+        form.addRow(block)
+        return block
+
+    def configure_account_layout(self, layout, form, buttons):
+        from idtims_app.ui.theme import active_theme
+        theme = active_theme()
+        # Only this window gets these styles; plain buttons retain the app's
+        # themed 1 px border, including its normal keyboard-focus treatment.
+        self.setStyleSheet(f"""
+            QLabel[accountCaption="true"] {{ font-size: 12px; color: {theme.muted}; }}
+            QLabel {{ font-size: 14px; color: {theme.text}; }}
+            QLabel[accountTitle="true"] {{ font-size: 16px; font-weight: 600; }}
+            QLabel[accountMessage="true"] {{ font-size: 13px; color: {theme.muted}; }}
+            QLineEdit, QComboBox {{ font-size: 14px; min-height: 32px; max-height: 32px; padding: 0 9px; }}
+            QPushButton, QPushButton:pressed {{ min-height: 30px; max-height: 30px; padding: 0 12px; }}
+        """)
+        layout.removeItem(form)
+        layout.removeWidget(self.status)
+        layout.removeItem(buttons)
+        layout.setContentsMargins(20, 20, 20, 20)
+        layout.setSpacing(0)
+        self.account_title = QtWidgets.QLabel("Account")
+        self.account_title.setProperty("accountTitle", True)
+        self.account_title.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding,
+                                         QtWidgets.QSizePolicy.Policy.Fixed)
+        layout.addWidget(self.account_title)
+        layout.addSpacing(16)
+        form.setContentsMargins(0, 0, 0, 0)
+        form.setVerticalSpacing(12)
+        form.setFieldGrowthPolicy(QtWidgets.QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        layout.addLayout(form)
+        layout.addSpacing(16)
+        self.status.setProperty("accountMessage", True)
+        message_policy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding,
+                                              QtWidgets.QSizePolicy.Policy.Fixed)
+        message_policy.setHeightForWidth(True)
+        self.status.setSizePolicy(message_policy)
+        layout.addWidget(self.status)
+        self.session_line = AccountLine()
+        self.session_line.setProperty("accountMessage", True)
+        self.session_line.setText("This sign-in lasts until the app closes.")
+        self.session_line.setSizePolicy(message_policy)
+        layout.addWidget(self.session_line)
+        layout.addSpacing(20)
+        buttons.setSpacing(8)
+        for button in (self.sign_in_button, self.sign_out_button, self.close_button):
+            button.setAutoDefault(False)
+        layout.addLayout(buttons)
+
+    def focus_account_action(self):
+        if not self.fields["url"].text():
+            action = self.fields["url"]
+        else:
+            action = self.sign_in_button if not self.sign_in_button.isHidden() else self.close_button
+        action.setFocus(QtCore.Qt.FocusReason.OtherFocusReason)
+
+    def sync_account_actions(self):
+        if self.account_only:
+            signed_in = bool(self.account) or getattr(self, "_stored_sign_in", False)
+            self.sign_in_button.setVisible(not signed_in)
+            self.sign_out_button.setVisible(signed_in)
+            self.sign_out_button.setEnabled(signed_in and self.worker is None)
+            self.sign_in_button.setDefault(not signed_in)
+            self.sign_out_button.setDefault(False)
+            # Offline there may be no lab list to choose from.
+            self.lab_block.setVisible(signed_in and self.lab.count() > 0)
+            self.session_line.setVisible(signed_in and not self.auth.store.persistent)
+            QtCore.QTimer.singleShot(0, self.adjustSize)
+
+    def report_account(self, status, token_current=True):
+        controller = getattr(self.window, "account_controller", None)
+        if controller is not None:
+            controller.auth = self.auth
+            if status.server != controller.saved_server():
+                return
+            if controller.report(status, token_current):
+                self.reported_server = status.server
 
     def invalidate(self, *_):
         self.drafts = None
@@ -127,10 +288,15 @@ class DatabaseDialog(QtWidgets.QDialog):
         self.account_label.setText("Not signed in to this server")
         self.sign_out_button.setEnabled(False)
         self.auth.pending = None
+        if self.account_only:
+            self._stored_sign_in = False
+            self.account_label.setText("Not signed in")
+            self.status.setPlainText("Sign in to connect to this server.")
+            self.sync_account_actions()
 
-    def show_account(self, server, account, labs):
+    def show_account(self, server, account, labs, token_hash=None):
         from IDTIMS_UPbRPy.upbdb import sha256
-        self.account_token_hash = sha256(self.auth.store.get(server) or "")
+        self.account_token_hash = token_hash if token_hash is not None else sha256(self.auth.store.get(server) or "")
         self.auth_server, self.account, self._labs = server, account, labs
         self.client = None
         self.fields["url"].blockSignals(True)
@@ -139,6 +305,7 @@ class DatabaseDialog(QtWidgets.QDialog):
         saved = auth_module.saved_connection()
         previous = str(self.settings.value(auth_module.SETTINGS_LAB, "") or
                        saved.get(auth_module.SETTINGS_LAB, ""))
+        lab_blocker = QtCore.QSignalBlocker(self.lab) if self.account_only else None
         self.lab.clear()
         if len(labs) != 1:
             self.lab.addItem("Choose a lab", None)
@@ -147,6 +314,7 @@ class DatabaseDialog(QtWidgets.QDialog):
         index = self.lab.findData(previous)
         if index >= 0:
             self.lab.setCurrentIndex(index)
+        del lab_blocker
         name = account.get("display_name") or account.get("username") or "Signed-in account"
         warning = "" if self.auth.store.persistent else " — OS keychain unavailable; sign-in lasts only for this process"
         self.account_label.setText(f"{name}{warning}")
@@ -157,7 +325,19 @@ class DatabaseDialog(QtWidgets.QDialog):
         self.status.setPlainText("Signed in. Choose a lab, then load current measured ratios." if labs
                                  else "Signed in, but this account has no visible labs. Ask a lab owner to add your account.")
 
+        if self.account_only:
+            self.account_label.setText(name)
+            self.status.setPlainText("Signed in.")
+            self._stored_sign_in = True
+            self.sync_account_actions()
+        from idtims_app.account_status import name_key
+        self.settings.setValue(name_key(server), name)
+        self.report_account(AccountStatus("signed_in", name, server))
+
     def restore_account(self, _checked=False, *, after=None):
+        if self.account_only:
+            self.restore_account_only()
+            return
         try:
             server = auth_module.normalize_server(self.fields["url"].text())
             if not self.auth.store.get(server):
@@ -171,16 +351,67 @@ class DatabaseDialog(QtWidgets.QDialog):
         except (OSError, ValueError, RuntimeError) as exc:
             self.status.setPlainText(str(exc))
 
+    def restore_account_only(self):
+        from idtims_app.account_status import BoundStore, name_key
+        from IDTIMS_UPbRPy.upbdb import sha256
+        try:
+            server = auth_module.normalize_server(self.fields["url"].text())
+        except ValueError:
+            return
+        name = str(self.settings.value(name_key(server), "") or "")
+        self.account_label.setText(name or "Checking…")
+        def check():
+            token = self.auth.store.get(server)
+            if not token:
+                return "signed_out", None, [], ""
+            bound = auth_module.Auth(store=BoundStore(self.auth.store, server, token), transport=self.auth.transport)
+            try:
+                account = bound.identity(server, token=token)
+                labs = list(bound.labs(server, token=token))
+                if self.auth.store.get(server) != token:
+                    return "stale", None, [], ""
+                return "signed_in", account, labs, sha256(token)
+            except (OSError, ValueError, RuntimeError):
+                current = self.auth.store.get(server)
+                if current and current != token:
+                    return "stale", None, [], ""
+                return ("offline" if current else "expired"), None, [], ""
+        def loaded(result):
+            state, account, labs, token_hash = result
+            if state == "stale":
+                return
+            controller = getattr(self.window, "account_controller", None)
+            if state == "signed_out" and getattr(controller, "expired_server", "") == server:
+                state = "expired"
+            if state == "signed_in":
+                self.show_account(server, account, labs, token_hash)
+                return
+            self._stored_sign_in = state == "offline"
+            if state in {"expired", "signed_out"}:
+                self.settings.remove(name_key(server))
+                self.account_label.setText("Not signed in")
+            self.status.setPlainText({"offline": "Offline or server unavailable. You are still signed in.",
+                                      "expired": "Your sign-in expired. Please sign in again.",
+                                      "signed_out": "Sign in to connect to this server."}[state])
+            self.sync_account_actions()
+            self.report_account(AccountStatus(state, name if state == "offline" else "", server))
+        self.run(check, loaded)
+
     def sign_in(self):
         try:
             server = auth_module.normalize_server(self.fields["url"].text())
+            self.window._auth_account_only = self.account_only
+            controller = getattr(self.window, "account_controller", None)
+            if controller is not None:
+                controller.invalidate()
             url = self.auth.begin(server)
             self.settings.setValue(auth_module.SETTINGS_LAST_SERVER, server)
             auth_module.save_connection(server)
             if not QtGui.QDesktopServices.openUrl(QtCore.QUrl(url)):
                 self.auth.pending = None
                 raise ValueError("Could not open the browser. Check your default browser, then choose Sign in again.")
-            self.status.setPlainText("Sign in on upbdb's page with ORCID, Google, GitHub or a password, then approve signing ID-TIMS Reduction in. Return here when the browser hands back to the app.")
+            self.status.setPlainText("Finish signing in in your browser, then return here." if self.account_only else
+                "Sign in on upbdb's page with ORCID, Google, GitHub or a password, then approve signing ID-TIMS Reduction in. Return here when the browser hands back to the app.")
         except (OSError, ValueError, RuntimeError) as exc:
             self.status.setPlainText(str(exc))
 
@@ -190,7 +421,8 @@ class DatabaseDialog(QtWidgets.QDialog):
             return
         def complete():
             server, account = self.auth.complete(link)
-            return server, account, list(self.auth.labs(server))
+            from IDTIMS_UPbRPy.upbdb import sha256
+            return server, account, list(self.auth.labs(server)), sha256(self.auth.store.get(server) or "")
         def loaded(result):
             self.show_account(*result)
         self.run(complete, loaded)
@@ -204,11 +436,21 @@ class DatabaseDialog(QtWidgets.QDialog):
             self.lab.clear()
             self.settings.remove(auth_module.SETTINGS_LAB)
             auth_module.save_connection(server)
+            from idtims_app.account_status import name_key
+            self.settings.remove(name_key(server))
+            controller = getattr(self.window, "account_controller", None)
+            if controller is not None:
+                controller.forget(server)
             def done(revoked):
                 self.account_label.setText("Not signed in")
                 self.sign_out_button.setEnabled(False)
                 self.status.setPlainText("Signed out; the token was revoked and removed from this app's keychain." if revoked
                     else "Signed out locally. upbdb could not confirm revocation; revoke the device token on upbdb when connected.")
+                if self.account_only:
+                    self.status.setPlainText("Sign in to connect to this server.")
+                self._stored_sign_in = False
+                self.sync_account_actions()
+                self.report_account(AccountStatus(server=server))
             self.run(lambda: self.auth.sign_out(server), done)
         except (OSError, ValueError, RuntimeError) as exc:
             self.status.setPlainText(str(exc))
@@ -244,7 +486,7 @@ class DatabaseDialog(QtWidgets.QDialog):
         if self.worker is not None:
             return
         self.invalidate()
-        self.status.setPlainText("Working…")
+        self.status.setPlainText("Checking the connection…" if self.account_only else "Working…")
         for button in (self.load_button, self.preview_button, self.retry_button, self.close_button,
                        self.sign_in_button, self.sign_out_button, self.refresh_account_button,
                        self.fields["url"], self.lab):
@@ -254,6 +496,10 @@ class DatabaseDialog(QtWidgets.QDialog):
         worker.signals.succeeded.connect(success)
         def failed(message, _trace):
             self.status.setPlainText(message)
+            if "expired or was revoked" in message:
+                controller = getattr(self.window, "account_controller", None)
+                if controller is not None:
+                    controller.expire(auth_module.normalize_server(self.fields["url"].text()))
             if self.auth_server and not self.auth.store.get(self.auth_server):
                 self.account, self.auth_server, self.client = None, None, None
                 self._labs = []
@@ -261,7 +507,12 @@ class DatabaseDialog(QtWidgets.QDialog):
                 self.account_label.setText("Sign-in expired or was revoked. Sign in again.")
         worker.signals.failed.connect(failed)
         worker.signals.finished.connect(self.finished_work)
-        QtCore.QThreadPool.globalInstance().start(worker)
+        if self.account_only:
+            import threading
+            threading.Thread(target=worker.run, daemon=True, name="idtims-account-dialog").start()
+            self.close_button.setEnabled(True)
+        else:
+            QtCore.QThreadPool.globalInstance().start(worker)
 
     def finished_work(self):
         self.worker = None
@@ -269,6 +520,9 @@ class DatabaseDialog(QtWidgets.QDialog):
                        self.sign_in_button, self.refresh_account_button, self.fields["url"], self.lab):
             button.setEnabled(True)
         self.sign_out_button.setEnabled(bool(self.account))
+        self.sync_account_actions()
+        if self.account_only:
+            self.focus_account_action()
         link = getattr(self, "_pending_auth_callback", None)
         if link:
             self._pending_auth_callback = None
@@ -362,11 +616,11 @@ class DatabaseDialog(QtWidgets.QDialog):
         self.status.setPlainText("\n".join(lines) or "The outbox is empty for this connection.")
 
     def closeEvent(self, event):
-        if self.worker is not None:
+        if self.worker is not None and not self.account_only:
             event.ignore()
         else:
             super().closeEvent(event)
 
     def reject(self):
-        if self.worker is None:
+        if self.worker is None or self.account_only:
             super().reject()

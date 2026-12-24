@@ -1,5 +1,7 @@
 # Reduce current upbdb ratios and publish dates
 
+The account button beside Check for updates is always visible and opens a compact Account window for signing in or out. It remembers your display name while checking the connection or working offline, and asks you to sign in again when your sign-in expires. File → Database… still opens the full loading and publishing dialog.
+
 Use **File → Database…**. Enter the upbdb **Server address**, then choose
 **Sign in…**. As in UPbRPy Studio, your browser opens upbdb's connection page:
 sign in with ORCID, Google, GitHub or a password, then approve signing ID-TIMS
