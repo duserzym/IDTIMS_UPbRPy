@@ -29,6 +29,16 @@ def until(predicate):
     assert predicate()
 
 
+@pytest.fixture(autouse=True)
+def delete_windows(app):
+    """Delete each test's windows: a theme change restyles every one that is left."""
+    yield
+    for window in [w for w in app.topLevelWidgets() if isinstance(w, QtWidgets.QMainWindow)]:
+        window.close()
+        window.deleteLater()
+    settle()
+
+
 @pytest.fixture
 def account_env(app, monkeypatch, tmp_path):
     monkeypatch.setenv("IDTIMS_CONNECTION_FILE", str(tmp_path / "connection.json"))
