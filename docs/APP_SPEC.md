@@ -251,7 +251,11 @@ There is one main column per step and an inspector on the right.
    - 206/238 is the default date (UX rule 9).
    - On/off syncs across the table, the concordia and the weighted mean, and is saved.
 8. **Export.**
-   - **BSU data table**, CSV and XLSX, with the columns of `U-Pb Data Table Output`:
+   - **Publication workbook**, XLSX, styled like Studio's laser ablation supplement: README,
+     Methods, U-Pb data, total sample ratios and fraction details. The U-Pb sheet keeps the
+     order, footnote letters and number formats of `U-Pb Data Table Output`, groups fractions
+     by sample, and gives each sample's weighted mean with the dates used in bold.
+   - **BSU data table**, CSV at full precision, with the columns of `U-Pb Data Table Output`:
      - compositional parameters: Sample/fraction, Th/U, 206Pb* (×10⁻¹³ mol), mol % 206Pb*,
        Pb*/Pbc, Pbc (pg);
      - radiogenic isotope ratios: 206Pb/204Pb, 208Pb/206Pb, 207Pb/206Pb ± %, 207Pb/235U ± %,

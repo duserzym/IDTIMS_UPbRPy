@@ -12,7 +12,7 @@ import pytest
 
 from IDTIMS_UPbRPy import export
 from IDTIMS_UPbRPy.fractions import read_fractions
-from idtims_app import autosave, project, reporting
+from idtims_app import autosave, project, publication, reporting
 from idtims_app.services import Session
 from test_app_reduction import SYNTHETIC, SYNTHETIC_SETTINGS, TEMPLATE, TEMPLATE_SETTINGS, session_for
 
@@ -224,17 +224,22 @@ def test_bsu_csv_xlsx_match_engine_and_notes(tmp_path, strict):
     rows = list(csv.reader(io.StringIO(text)))
     assert rows[len(table) + 1] == []
     assert rows[len(table) + 2:] == [[f'({letter})', note] for letter, note in notes]
-    sheet = openpyxl.load_workbook(xlsx_path).active
-    assert sheet.merged_cells.ranges
-    for row, values in enumerate(table.itertuples(index=False, name=None), 4):
-        for col, value in enumerate(values, 1):
-            actual = sheet.cell(row, col).value
-            if isinstance(value, float):
-                assert actual is None if np.isnan(value) else actual == pytest.approx(value, rel=2e-15)
-            else:
-                assert actual == value
-    for i, (letter, note) in enumerate(notes, 5 + len(table)):
-        assert sheet.cell(i, 1).value == f'({letter}) {note}'
+    sheet = openpyxl.load_workbook(xlsx_path)['Table S2 U-Pb data']
+    # Rows 1-4 are the title, groups, headings and note letters; row 5 names the sample.
+    for col, column in enumerate(publication.data_columns(True), 1):
+        assert column.key in table or column.key in ('Pb* (pg)', 'detector', 'Source Spot',
+                                                     'Chemical Abrasion Temperature (°C)')
+    shown = [c for c in publication.data_columns(True)
+             if c.key in ('detector', 'Pb* (pg)') or c.key in table and table[c.key].notna().any()]
+    for row, values in enumerate(table.to_dict('records'), 6):
+        for col, column in enumerate(shown, 1):
+            if column.key in table:
+                actual, value = sheet.cell(row, col).value, values[column.key]
+                assert actual == (pytest.approx(value, rel=2e-15) if isinstance(value, float) else value)
+                assert sheet.cell(row, col).number_format == column.number_format
+    written = [r[0] for r in sheet.iter_rows(min_row=6 + len(table), values_only=True) if r[0]]
+    for letter, note in notes:
+        assert (f'({letter}) {note}' in written) == (letter != 'h')
     assert sum('Diagnostic covariance' in note for _, note in notes) == (not strict)
     assert 'z3' in reporting.bsu(session, include_off=True)[0]['Fraction ID'].tolist()
     assert session.step_complete(7)
@@ -278,7 +283,7 @@ def test_exported_provenance_formula_values_statistics_and_selection(session, tm
             assert ['(k)', note] in list(csv.reader(io.StringIO(target.read_text())))
         else:
             openpyxl = pytest.importorskip('openpyxl')
-            sheet = openpyxl.load_workbook(target).active
+            sheet = openpyxl.load_workbook(target)['Table S2 U-Pb data']
             assert f'(k) {note}' in [row[0] for row in sheet.iter_rows(values_only=True)]
 
 

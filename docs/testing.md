@@ -92,8 +92,11 @@ radiogenic covariance fields retain their previous encodings.
   include decisions. Validation messages, failed atomic serialization and
   replacement preserving the previous file, scientific dirty tracking, source
   hashes, changed-engine notes, source-copy and raw-PYZ fingerprint stability,
-  CSV/XLSX BSU values and notes, merged XLSX groups, 17-digit full CSV, contract
+  CSV/XLSX BSU values, number formats and notes, 17-digit full CSV, contract
   CSV and sidecar names/newer scientific recovery candidates.
+- `tests/test_publication.py`: the publication workbook. Sheet names, BSU column
+  order, headings and Studio styling, per-sample weighted means and bold dates,
+  dispersed samples, blank 204Pb ratios without initial Pb, and Methods rows.
 - `tests/test_gui_export.py`: step 8 at 1280x800 and 1024x640, save completion,
   Export options, project CLI save/reopen (including content routing), inline
   recovery Restore/Discard, two-second autosave, sidecar removal on Save,
@@ -204,7 +207,7 @@ Required Phase 1 screenshots are `app_export_template2535_1280x800.png` and
 `app_export_SYNTHETIC_diagnostic_1280x800.png` in `docs/screenshots/`. Export provides a
 horizontally scrollable grouped preview and scrollable footnotes; the diagnostic
 note appears first in the preview and exactly once in saved notes. BSU CSV notes
-follow one blank row; XLSX notes follow the data with merged header groups.
+follow one blank row; XLSX notes follow the data on the `Table S2 U-Pb data` sheet.
 
 ## UI panel round
 

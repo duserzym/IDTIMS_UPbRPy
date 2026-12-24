@@ -57,6 +57,6 @@ STEPS: tuple[WorkflowStep, ...] = (
         built=True),
     WorkflowStep(
         "export", "Export",
-        "BSU data table, full CSV, contract CSV and project file.",
+        "Publication workbook, data table CSV, full CSV, contract CSV and project file.",
         "Footnotes follow the settings in use.", "export"),
 )
