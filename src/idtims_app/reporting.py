@@ -1,10 +1,13 @@
 """App export policy over the unchanged engine's report writers."""
 import csv
 import math
-from itertools import groupby
+from dataclasses import replace
 
 from IDTIMS_UPbRPy import export
 from IDTIMS_UPbRPy.fractions import OXIDE, OXIDE_FORMULA, write_fractions
+from IDTIMS_UPbRPy.settings import CommonPb
+
+from idtims_app import publication
 
 DIAGNOSTIC_NOTE = ("Diagnostic covariance mode: impossible covariances may have been replaced "
                    "with zero; uncertainties are not certified.")
@@ -31,6 +34,14 @@ def ratio_provenance(table, fraction_ids):
                 mean_statistic_blocks=blocks)
 
 
+def _footnote_settings(settings):
+    """Settings whose measured initial Pb is spelled out as the ratios in use."""
+    if settings.common_pb.model != "measured":
+        return settings
+    r64, r74, r84 = settings.common_pb.ratios()
+    return replace(settings, common_pb=CommonPb(R64c=r64, R74c=r74, R84c=r84))
+
+
 def bsu(session, *, th_corrected=None, discordance=False, include_off=False):
     if not session.reduction_current:
         raise ValueError("Reduce the current inputs before exporting results.")
@@ -41,7 +52,7 @@ def bsu(session, *, th_corrected=None, discordance=False, include_off=False):
                              th_corrected_dates=th_corrected,
                              th_corrected_ratios=th_corrected,
                              include_discordance=discordance)
-    notes = export.footnotes(session.settings, grains=grains,
+    notes = export.footnotes(_footnote_settings(session.settings), grains=grains,
                             th_corrected_dates=th_corrected, th_corrected_ratios=th_corrected,
                             **ratio_provenance(session.table, [g.id for g in grains]))
     if not session.reduction.strict:
@@ -60,22 +71,10 @@ def save(session, path, kind, **options):
                 writer.writerow([])
                 writer.writerows([(f"({letter})", text) for letter, text in notes])
         else:
-            export.write_xlsx(table, notes, path)
-            # Engine writer supplies the exact numbers, three header rows and notes.
-            # Merge contiguous group cells here, keeping openpyxl optional to the engine.
-            from openpyxl import load_workbook
-            book = load_workbook(path)
-            sheet = book.active
-            groups = export.with_groups(table).columns.get_level_values(0)
-            start = 1
-            for name, columns in groupby(groups):
-                count = len(list(columns))
-                if name and count > 1:
-                    sheet.merge_cells(start_row=1, end_row=1,
-                                      start_column=start, end_column=start + count - 1)
-                start += count
-            sheet.freeze_panes = "C4"
-            book.save(path)
+            corrected = options.get("th_corrected")
+            if corrected is None:
+                corrected = session.th_correction_applied
+            publication.write(session, table, notes, path, th_corrected=corrected)
     elif kind == "full":
         if not session.reduction_current:
             raise ValueError("Reduce the current inputs before exporting results.")

@@ -53,8 +53,8 @@ class ExportPage(QtWidgets.QWidget):
         self.work_area = WorkArea(self.splitter, (self.preview_card, self.notes_card))
         layout.addWidget(self.work_area, 1)
         buttons = QtWidgets.QGridLayout()
-        for index, (title, kind) in enumerate((("Save BSU table… CSV", "bsu_csv"),
-                                               ("Save BSU table… XLSX", "bsu_xlsx"),
+        for index, (title, kind) in enumerate((("Save data table… CSV", "bsu_csv"),
+                                               ("Save publication workbook… XLSX", "bsu_xlsx"),
                                                ("Save full table…", "full"),
                                                ("Save fractions CSV…", "fractions"))):
             button = QtWidgets.QPushButton(title)

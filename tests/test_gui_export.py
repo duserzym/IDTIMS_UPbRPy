@@ -37,13 +37,14 @@ def test_footnote_order_in_preview_csv_and_xlsx(review_window, tmp_path, diagnos
     assert page.save_to(xlsx_path, 'bsu_xlsx')
     csv_notes = [row for row in csv.reader(csv_path.open())
                  if row and re.fullmatch(r'\([a-z]\)', row[0])]
-    sheet = load_workbook(xlsx_path).active
+    sheet = load_workbook(xlsx_path)['Table S2 U-Pb data']
     xlsx_notes = [row[0] for row in sheet.iter_rows(values_only=True)
                   if isinstance(row[0], str) and re.match(r'^\([a-z]\) ', row[0])]
     assert [row[0][1] for row in csv_notes] == expected
-    assert [text[1] for text in xlsx_notes] == expected
+    # Note h explains the total sample ratios, which have their own sheet.
+    assert [text[1] for text in xlsx_notes] == [letter for letter in expected if letter != 'h']
     assert csv_notes == [[f'({letter})', text] for letter, text in page.notes]
-    assert xlsx_notes == [f'({letter}) {text}' for letter, text in page.notes]
+    assert xlsx_notes == [f'({letter}) {text}' for letter, text in page.notes if letter != 'h']
     for output in (preview, csv_path.read_text(), '\n'.join(xlsx_notes)):
         for phrase in ('BSU spreadsheet', 'formula errors', 'BSU_SHEET_NOTES'):
             assert phrase.lower() not in output.lower()
