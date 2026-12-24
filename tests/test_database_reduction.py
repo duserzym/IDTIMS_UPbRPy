@@ -322,6 +322,56 @@ def test_preview_full_precision_project_replay_and_edited_input_refusal(connecte
         database.previews(session, client)
 
 
+def test_bsu_policy_diagnostic_disclosure_in_publication_preview(connected):
+    from test_covariance_policy import synthetic_row
+    from test_et2535 import BLANKS, PBC, TH
+    from snapshot_support import F
+
+    client, server = connected
+    registered = spike_registry.load_registry(public=False).by_key('BSU-1/B/v1')
+    version = server.spikes[uid(30)]
+    version.update(registry_id=registered.spike_id, subfraction=registered.subfraction,
+                   version=registered.version, composition={
+                       group: {ratio: {field: getattr(value, field) for field in
+                                      ('value', 'unit', 'uncertainty', 'uncertainty_type')
+                                      if getattr(value, field) is not None}
+                               for ratio, value in getattr(registered, group).items()}
+                       for group in ('concentrations', 'ratios')})
+    refresh_source(version)
+    server.solutions[uid(31)].update(registry_id='BSU-1', name='BSU-1', aliases=['BSU1B'])
+    record = server.ratios[uid(20)]
+    row = json.loads(record['canonical_row'])
+    row.update(synthetic_row())
+    row.update({'Grain ID': 'z1', 'Fraction ID': 'z1', 'Spike Solution': 'BSU-1/B/v1'})
+    record.update(canonical_row=canonical(row), row_hash=sha256(canonical(row)))
+    server.overview[0].update(current_ratio=copy.deepcopy(record), latest_ratio=copy.deepcopy(record))
+
+    session = database.load_current(client, sample_id=uid(2))
+    session.settings = ReductionSettings.from_dicts(F, BLANKS, PBC, TH, strict_covariance=False)
+    session.set_strict_covariance(False)
+    session.confirm_all('unconfirmed_database_spike')
+    session.confirm_all('missing_oxide')
+    session.reduce()
+    result = session.reduction.results[0]
+    assert result.reduced, result.reason
+    assert result.grain.strict_covariance is session.reduction.strict is False
+    assert result.grain.strict_measured_pb_covariance is True
+    assert len(result.substitutions) == 1
+    draft = database.previews(session, client)[0]
+    body = draft['body']
+    settings = parse_canonical(body['settings_canonical_json'])
+    assert settings['strict_covariance'] is False
+    assert all(note in body['warnings'] for note in result.grain.uncertainty_assumptions)
+    assert any('Pb_R65t, Pb_R45t' in note and 'assumed zero' in note for note in body['warnings'])
+    assert body['diagnostic_substitutions'] == [{'message': result.substitutions[0]}]
+    saved = project.document(session)
+    assert saved['covariance_mode'] == 'diagnostic'
+    assert saved['settings']['strict_covariance'] is False
+    restored = project.restore(saved)
+    assert restored.reduction.grains[0].strict_covariance is False
+    assert database.previews(restored, client) == [draft]
+
+
 def test_publish_draft_idempotency_parent_diff_and_promote(connected, tmp_path):
     client, server = connected
     session = reduced(client)

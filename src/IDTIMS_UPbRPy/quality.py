@@ -84,7 +84,11 @@ def check_grain_measurements(grain):
     grain.data_quality_passed = all(check['passed'] for check in checks)
     if not grain.data_quality_passed:
         error = DataQualityError(checks)
-        if getattr(grain, 'strict_covariance', True):
+        # Clarification 12 retains existing linked-error feasibility checks.
+        # Conservatively retain the U check too; only Pb covariance pairs
+        # acquire mandatory strictness in the propagation policy.
+        if (getattr(grain, 'strict_covariance', True)
+                or getattr(grain, 'strict_measured_pb_covariance', False)):
             raise error
         warnings.warn(str(error)+' Diagnostic reduction requested; inputs were not repaired.',
                       RuntimeWarning, stacklevel=2)

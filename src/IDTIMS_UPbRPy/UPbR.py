@@ -380,7 +380,8 @@ def load_grains(data,
         assign_spike_to_sample(grain)
         grain.covariance_overrides = {**measured_overrides, **(covariance_overrides or {})}
         grain.selection_policy_notes = policy_notes
-        grain.strict_covariance = True if present(row.get('Pb Selection Policy')) else strict_covariance
+        grain.strict_covariance = strict_covariance
+        grain.strict_measured_pb_covariance = present(row.get('Pb Selection Policy'))
         if verbose:
             print(f"Assigned spike data for grain {grain.id} with spike {grain.spike_name}")
         if grain.spike_type == 2535:

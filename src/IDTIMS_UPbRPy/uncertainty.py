@@ -37,6 +37,16 @@ def propagate(grain):
         raise ValueError(f"Grain {g.id}: non-finite reduction inputs: " + ", ".join(invalid))
     covariance = np.diag(std**2)
     g.uncertainty_assumptions = list(getattr(g, "tracer_derivations", [])) + list(getattr(g, 'selection_policy_notes', []))
+    strict_measured = set()
+    if getattr(g, 'strict_measured_pb_covariance', False):
+        strict_measured.update(('Pb_R65m', 'Pb_R46m', 'Pb_R76m', 'Pb_R85m'))
+        if getattr(g, 'spike_type', 535) == 2535:
+            strict_measured.add('FPb')
+        mode = 'strict' if getattr(g, 'strict_covariance', True) else 'diagnostic'
+        g.uncertainty_assumptions.append(
+            'filament-strict/1: measured Pb input covariance, including FPb derived from '
+            'measured 202/205, is strictly checked; measured Pb/U linked-error checks '
+            f'remain strict; other covariance pairs use the requested {mode} mode')
     overrides = dict(getattr(g, 'covariance_overrides', {}))
     if getattr(g, 'spike_type', 535) == 2535:
         # calc_FPb_2535: F=(1-R25t/R25m)/3. Its existing diagonal variance
@@ -65,7 +75,7 @@ def propagate(grain):
         i, j = names.index(a), names.index(b)
         cov = overrides.get((a,b), overrides.get((b,a), cov))
         if abs(cov) > std[i]*std[j]*(1+1e-6):
-            if not getattr(g, 'strict_covariance', True):
+            if not (getattr(g, 'strict_covariance', True) or {a, b} & strict_measured):
                 message = f"{g.id}: inconsistent uncertainties for {a}, {b}; their covariance is assumed zero (diagnostic approximation)"
                 warnings.warn(message, RuntimeWarning, stacklevel=2)
                 g.uncertainty_assumptions.append(message)
